@@ -28,8 +28,46 @@ def get_current_branch_id():
     return b_def.id if b_def else 1
 
 def obtener_turno_abierto(branch_id):
-    """Retorna el turno activo (estado 'ABIERTA') para la sucursal indicada."""
-    return CashShift.query.filter_by(branch_id=branch_id, estado='ABIERTA').first()
+    """Retorna el turno activo (estado 'ABIERTA') del DÍA DE HOY para la sucursal indicada.
+    Si encuentra turnos abiertos olvidados de días anteriores, los cierra automáticamente
+    al final de su respectivo día para que nunca bloqueen la apertura del nuevo día."""
+    if not branch_id:
+        return None
+    hoy = obtener_hora_bogota().date()
+    turnos_abiertos = CashShift.query.filter_by(
+        branch_id=branch_id,
+        estado='ABIERTA'
+    ).order_by(CashShift.fecha_apertura.desc()).all()
+
+    turno_hoy = None
+    hubo_cierre_automatico = False
+
+    for t in turnos_abiertos:
+        fecha_ap = t.fecha_apertura.date() if t.fecha_apertura else hoy
+        if fecha_ap < hoy:
+            # Turno de un día anterior que quedó abierto sin cerrar arqueo anoche
+            t.estado = 'CERRADA'
+            t.fecha_cierre = datetime.combine(fecha_ap, time(23, 59, 59))
+            arq_dia = ArqueoCaja.query.filter_by(
+                branch_id=branch_id,
+                fecha_arqueo=fecha_ap,
+                tipo_arqueo='general'
+            ).first()
+            if arq_dia and not t.arqueo_id:
+                t.arqueo_id = arq_dia.id
+            nota_auto = "Cierre automático de fin de jornada (turno del día anterior no cerrado manualmente)."
+            t.notas_apertura = f"{t.notas_apertura} | {nota_auto}".strip(' |') if t.notas_apertura else nota_auto
+            hubo_cierre_automatico = True
+        elif turno_hoy is None:
+            turno_hoy = t
+
+    if hubo_cierre_automatico:
+        try:
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+
+    return turno_hoy
 
 @arqueo_bp.route('/turnos/abrir', methods=['GET', 'POST'])
 @login_required
@@ -53,7 +91,7 @@ def abrir_turno():
 
     turno_existente = obtener_turno_abierto(branch_id)
     if turno_existente:
-        flash(f"La tienda '{sucursal.nombre}' ya tiene un turno abierto por {turno_existente.opened_by.nombre} desde {turno_existente.fecha_apertura.strftime('%I:%M %p')}.", "info")
+        flash(f"La tienda '{sucursal.nombre}' ya tiene un turno abierto hoy ({turno_existente.fecha_apertura.strftime('%d/%m/%Y')}) por {turno_existente.opened_by.nombre} desde las {turno_existente.fecha_apertura.strftime('%I:%M %p')}.", "info")
         return redirect(url_for('sales_bp.caja_visual'))
 
     if request.method == 'POST':
@@ -233,7 +271,12 @@ def auditoria_turnos():
     sucursales = Branch.query.filter_by(activa=True).order_by(Branch.tipo.desc(), Branch.nombre.asc()).all()
     hoy = obtener_hora_bogota().date()
 
-    turnos_abiertos = CashShift.query.filter_by(estado='ABIERTA').all()
+    for s_b in sucursales:
+        obtener_turno_abierto(s_b.id)
+    turnos_abiertos = CashShift.query.filter(
+        CashShift.estado == 'ABIERTA',
+        db.func.date(CashShift.fecha_apertura) == hoy
+    ).all()
     turnos_por_branch = {t.branch_id: t for t in turnos_abiertos}
 
     # Historial reciente de turnos de hoy
@@ -457,8 +500,14 @@ def nuevo():
         arqueo_existente_q = arqueo_existente_q.filter(ArqueoCaja.vendedor_id == current_user.id)
     arqueo_existente = arqueo_existente_q.first()
 
-    # Obtener el turno abierto para esta sucursal
-    turno_abierto = CashShift.query.filter_by(branch_id=arqueo_branch_id, estado='ABIERTA').first()
+    # Obtener el turno de la fecha seleccionada para esta sucursal (o limpiar turnos viejos si es hoy)
+    if fecha_seleccionada == obtener_hora_bogota().date():
+        turno_abierto = obtener_turno_abierto(arqueo_branch_id)
+    else:
+        turno_abierto = CashShift.query.filter(
+            CashShift.branch_id == arqueo_branch_id,
+            db.func.date(CashShift.fecha_apertura) == fecha_seleccionada
+        ).order_by(CashShift.fecha_apertura.desc()).first()
     base_inicial_sugerida = float(turno_abierto.base_inicial_efectivo) if turno_abierto else 0.0
 
     if request.method == 'POST':

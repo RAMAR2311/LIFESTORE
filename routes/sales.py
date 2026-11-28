@@ -12,8 +12,9 @@ import os
 sales_bp = Blueprint('sales_bp', __name__)
 
 def obtener_turno_sucursal(branch_id):
-    """Verifica si existe un turno de caja abierto en la sucursal."""
-    return CashShift.query.filter_by(branch_id=branch_id, estado='ABIERTA').first()
+    """Verifica si existe un turno de caja abierto en la sucursal para el día de hoy (y cierra automáticamente turnos olvidados de días anteriores)."""
+    from routes.arqueo import obtener_turno_abierto
+    return obtener_turno_abierto(branch_id)
 
 @sales_bp.route('/nueva', methods=['GET', 'POST'])
 @login_required # Importante: Te bloqueará el acceso si no hay current_user logeado (Flask-Login)
@@ -201,9 +202,9 @@ def procesar_venta():
         # Validar turno de caja abierto ÚNICAMENTE si la sucursal es de tipo 'tienda'
         # Las bodegas quedan completamente exentas de turnos, bases iniciales y asignación de asesores
         if sale_branch.tipo == 'tienda':
-            turno_activo = CashShift.query.filter_by(branch_id=sale_branch_id, estado='ABIERTA').first()
+            turno_activo = obtener_turno_sucursal(sale_branch_id)
             if not turno_activo and current_user.rol == 'vendedor':
-                return jsonify({'error': f"Caja cerrada: La tienda '{sale_branch_nombre}' requiere un turno de caja abierto para registrar ventas. Debe abrir turno primero."}), 403
+                return jsonify({'error': f"Caja cerrada: La tienda '{sale_branch_nombre}' requiere un turno de caja abierto hoy para registrar ventas. Debe abrir turno primero."}), 403
         else:
             turno_activo = None
 

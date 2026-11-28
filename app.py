@@ -301,9 +301,10 @@ def create_app():
         if branch_id:
             sucursal = Branch.query.get(branch_id)
             if sucursal and sucursal.tipo != 'bodega':
-                turno_abierto = CashShift.query.filter_by(branch_id=branch_id, estado='ABIERTA').first()
+                from routes.arqueo import obtener_turno_abierto
+                turno_abierto = obtener_turno_abierto(branch_id)
                 if not turno_abierto:
-                    flash('Debes realizar la apertura de turno de caja antes de ingresar al sistema.', 'warning')
+                    flash('Debes realizar la apertura de turno de caja del día de hoy antes de ingresar al sistema.', 'warning')
                     return redirect(url_for('arqueo_bp.abrir_turno'))
         return None
 
