@@ -27,46 +27,73 @@ def get_current_branch_id():
     b_def = Branch.query.filter_by(activa=True).order_by(Branch.id.asc()).first()
     return b_def.id if b_def else 1
 
-def obtener_turno_abierto(branch_id):
-    """Retorna el turno activo (estado 'ABIERTA') del DÍA DE HOY para la sucursal indicada.
-    Si encuentra turnos abiertos olvidados de días anteriores, los cierra automáticamente
-    al final de su respectivo día para que nunca bloqueen la apertura del nuevo día."""
+def sincronizar_y_validar_turnos(branch_id):
+    """
+    Sincroniza los turnos de la sucursal con los cierres (ArqueoCaja) realmente efectuados y retorna:
+      - turno_hoy: CashShift abierto del día de hoy (si existe y el arqueo de hoy no se ha cerrado).
+      - turno_pendiente_cierre: CashShift abierto de un día anterior cuyo ArqueoCaja NO se ha realizado
+        (obliga a realizar primero el cierre de ese día antes de permitir abrir un nuevo turno).
+      - arqueo_hoy_cerrado: ArqueoCaja del día de hoy si ya se cerró la caja hoy (impide abrir otro turno hoy
+        a menos que el Admin reabra/revierta el cierre).
+    """
     if not branch_id:
-        return None
+        return None, None, None
+
     hoy = obtener_hora_bogota().date()
     turnos_abiertos = CashShift.query.filter_by(
         branch_id=branch_id,
         estado='ABIERTA'
-    ).order_by(CashShift.fecha_apertura.desc()).all()
+    ).order_by(CashShift.fecha_apertura.asc()).all()
 
+    hubo_sincronizacion = False
     turno_hoy = None
-    hubo_cierre_automatico = False
+    turno_pendiente_cierre = None
 
     for t in turnos_abiertos:
         fecha_ap = t.fecha_apertura.date() if t.fecha_apertura else hoy
-        if fecha_ap < hoy:
-            # Turno de un día anterior que quedó abierto sin cerrar arqueo anoche
-            t.estado = 'CERRADA'
-            t.fecha_cierre = datetime.combine(fecha_ap, time(23, 59, 59))
-            arq_dia = ArqueoCaja.query.filter_by(
-                branch_id=branch_id,
-                fecha_arqueo=fecha_ap,
-                tipo_arqueo='general'
-            ).first()
-            if arq_dia and not t.arqueo_id:
-                t.arqueo_id = arq_dia.id
-            nota_auto = "Cierre automático de fin de jornada (turno del día anterior no cerrado manualmente)."
-            t.notas_apertura = f"{t.notas_apertura} | {nota_auto}".strip(' |') if t.notas_apertura else nota_auto
-            hubo_cierre_automatico = True
-        elif turno_hoy is None:
-            turno_hoy = t
+        # Verificar si para la fecha de ese turno SÍ se realizó el cierre (ArqueoCaja)
+        arq_dia = ArqueoCaja.query.filter_by(
+            branch_id=branch_id,
+            fecha_arqueo=fecha_ap,
+            tipo_arqueo='general'
+        ).first()
 
-    if hubo_cierre_automatico:
+        if arq_dia:
+            # El cierre de ese día SÍ se realizó: sincronizar el turno como CERRADA
+            t.estado = 'CERRADA'
+            t.arqueo_id = arq_dia.id
+            t.closed_by_id = t.closed_by_id or arq_dia.closed_by_id or arq_dia.vendedor_id
+            if not t.fecha_cierre:
+                t.fecha_cierre = datetime.combine(fecha_ap, time(19, 30, 0))
+            hubo_sincronizacion = True
+        else:
+            # No existe ArqueoCaja para la fecha de este turno abierto
+            if fecha_ap < hoy:
+                # Quedó abierto de un día anterior SIN haberse realizado su cierre de caja
+                if turno_pendiente_cierre is None:
+                    turno_pendiente_cierre = t
+            else:
+                turno_hoy = t
+
+    if hubo_sincronizacion:
         try:
             db.session.commit()
         except Exception:
             db.session.rollback()
 
+    arqueo_hoy_cerrado = ArqueoCaja.query.filter_by(
+        branch_id=branch_id,
+        fecha_arqueo=hoy,
+        tipo_arqueo='general'
+    ).first()
+
+    return turno_hoy, turno_pendiente_cierre, arqueo_hoy_cerrado
+
+
+def obtener_turno_abierto(branch_id):
+    """Retorna el turno activo (estado 'ABIERTA') del DÍA DE HOY para la sucursal indicada,
+    previa sincronización con los cierres (ArqueoCaja) realizados."""
+    turno_hoy, _turno_pendiente, _arq_hoy = sincronizar_y_validar_turnos(branch_id)
     return turno_hoy
 
 @arqueo_bp.route('/turnos/abrir', methods=['GET', 'POST'])
@@ -89,7 +116,30 @@ def abrir_turno():
             return redirect(url_for('bodega_bp.dashboard'))
         return redirect(url_for('sales_bp.caja_visual'))
 
-    turno_existente = obtener_turno_abierto(branch_id)
+    turno_existente, turno_pendiente_cierre, arqueo_hoy_cerrado = sincronizar_y_validar_turnos(branch_id)
+
+    # 1. Si hay un turno de un día anterior que NO realizó su cierre de caja (Arqueo), obligar a cerrarlo primero
+    if turno_pendiente_cierre:
+        fecha_pend_str = turno_pendiente_cierre.fecha_apertura.strftime('%Y-%m-%d')
+        fecha_pend_hum = turno_pendiente_cierre.fecha_apertura.strftime('%d/%m/%Y')
+        flash(
+            f"⚠️ No se puede abrir un nuevo turno en '{sucursal.nombre}' porque el turno del día {fecha_pend_hum} "
+            f"(abierto a las {turno_pendiente_cierre.fecha_apertura.strftime('%I:%M %p')}) quedó abierto sin realizar su Cierre de Caja. "
+            f"Debes realizar y guardar primero el cierre pendiente de ese día antes de abrir caja.",
+            "warning"
+        )
+        return redirect(url_for('arqueo_bp.nuevo', fecha=fecha_pend_str, branch_id=branch_id))
+
+    # 2. Si hoy ya se realizó el cierre de caja y el Admin no lo ha reabierto, no permitir abrir otro turno hoy
+    if arqueo_hoy_cerrado:
+        flash(
+            f"🔒 La tienda '{sucursal.nombre}' ya realizó su Cierre de Caja (Arqueo) del día de hoy ({arqueo_hoy_cerrado.fecha_arqueo.strftime('%d/%m/%Y')}). "
+            f"No se puede abrir un nuevo turno hoy a menos que un Administrador reabra el cierre.",
+            "info"
+        )
+        return redirect(url_for('arqueo_bp.nuevo', fecha=arqueo_hoy_cerrado.fecha_arqueo.strftime('%Y-%m-%d'), branch_id=branch_id))
+
+    # 3. Si ya hay un turno abierto del día de hoy
     if turno_existente:
         flash(f"La tienda '{sucursal.nombre}' ya tiene un turno abierto hoy ({turno_existente.fecha_apertura.strftime('%d/%m/%Y')}) por {turno_existente.opened_by.nombre} desde las {turno_existente.fecha_apertura.strftime('%I:%M %p')}.", "info")
         return redirect(url_for('sales_bp.caja_visual'))
@@ -500,13 +550,18 @@ def nuevo():
         arqueo_existente_q = arqueo_existente_q.filter(ArqueoCaja.vendedor_id == current_user.id)
     arqueo_existente = arqueo_existente_q.first()
 
-    # Obtener el turno de la fecha seleccionada para esta sucursal (o limpiar turnos viejos si es hoy)
-    if fecha_seleccionada == obtener_hora_bogota().date():
-        turno_abierto = obtener_turno_abierto(arqueo_branch_id)
-    else:
-        turno_abierto = CashShift.query.filter(
-            CashShift.branch_id == arqueo_branch_id,
-            db.func.date(CashShift.fecha_apertura) == fecha_seleccionada
+    # Sincronizar turnos cuyos cierres ya fueron realizados
+    sincronizar_y_validar_turnos(arqueo_branch_id)
+
+    # Obtener el turno de la fecha seleccionada para esta sucursal
+    turno_abierto = CashShift.query.filter(
+        CashShift.branch_id == arqueo_branch_id,
+        db.func.date(CashShift.fecha_apertura) == fecha_seleccionada
+    ).order_by(CashShift.fecha_apertura.desc()).first()
+    if not turno_abierto:
+        turno_abierto = CashShift.query.filter_by(
+            branch_id=arqueo_branch_id,
+            estado='ABIERTA'
         ).order_by(CashShift.fecha_apertura.desc()).first()
     base_inicial_sugerida = float(turno_abierto.base_inicial_efectivo) if turno_abierto else 0.0
 
@@ -569,19 +624,27 @@ def nuevo():
             db.session.add(nuevo_arqueo)
             db.session.flush()
 
-            # Cerrar el turno de caja abierto para esta sucursal si existe
-            if turno_abierto:
-                turno_abierto.estado = 'CERRADA'
-                turno_abierto.closed_by_id = current_user.id
-                ahora_cierre = obtener_hora_bogota()
-                turno_abierto.fecha_cierre = ahora_cierre
-                turno_abierto.arqueo_id = nuevo_arqueo.id
+            # Cerrar TODOS los turnos abiertos de esta sucursal correspondientes a esta fecha (o anteriores)
+            ahora_cierre = obtener_hora_bogota()
+            turnos_a_cerrar = CashShift.query.filter(
+                CashShift.branch_id == arqueo_branch_id,
+                CashShift.estado == 'ABIERTA',
+                db.func.date(CashShift.fecha_apertura) <= fecha_seleccionada
+            ).all()
+            if turno_abierto and turno_abierto not in turnos_a_cerrar:
+                turnos_a_cerrar.append(turno_abierto)
+
+            for t_cierre in turnos_a_cerrar:
+                t_cierre.estado = 'CERRADA'
+                t_cierre.closed_by_id = current_user.id
+                t_cierre.fecha_cierre = ahora_cierre
+                t_cierre.arqueo_id = nuevo_arqueo.id
 
                 # Regla de Horario: Horario límite de cierre 7:30 PM (19:30)
                 if ahora_cierre.time() > time(19, 30):
-                    turno_abierto.cierre_tardio = True
+                    t_cierre.cierre_tardio = True
                     dt_limite_cierre = datetime.combine(ahora_cierre.date(), time(19, 30))
-                    turno_abierto.minutos_retraso_cierre = max(0, int((ahora_cierre - dt_limite_cierre).total_seconds() // 60))
+                    t_cierre.minutos_retraso_cierre = max(0, int((ahora_cierre - dt_limite_cierre).total_seconds() // 60))
 
             # Si hay un SOBRANTE de caja (diferencia a favor > 0), registrar en el Log de Sobrantes
             if diferencia_val > 0:
@@ -768,17 +831,54 @@ def reporte():
 @login_required
 @admin_required
 def revertir_arqueo(id):
+    from models import BankMovement, BankAccount
     arqueo = ArqueoCaja.query.get_or_404(id)
     fecha_str = arqueo.fecha_arqueo.strftime('%Y-%m-%d')
+    branch_id_arq = arqueo.branch_id
     try:
+        # 1. Revertir movimientos acreditados a Bancos en ese cierre para que no se dupliquen al volver a cerrar
+        movs_cierre = BankMovement.query.filter_by(
+            origen='ARQUEO_CIERRE',
+            referencia_id=arqueo.id
+        ).all()
+        for mov in movs_cierre:
+            cuenta = BankAccount.query.get(mov.bank_account_id)
+            if cuenta:
+                if mov.tipo_movimiento == 'INGRESO':
+                    cuenta.saldo_actual = Decimal(str(cuenta.saldo_actual or 0)) - Decimal(str(mov.monto or 0))
+                elif mov.tipo_movimiento == 'EGRESO':
+                    cuenta.saldo_actual = Decimal(str(cuenta.saldo_actual or 0)) + Decimal(str(mov.monto or 0))
+            db.session.delete(mov)
+
+        # 2. Reabrir el turno de caja (CashShift) asociado a ese cierre para que el local pueda operar o volver a cerrar
+        turnos_asociados = CashShift.query.filter(
+            db.or_(
+                CashShift.arqueo_id == arqueo.id,
+                CashShift.id == arqueo.shift_id,
+                db.and_(
+                    CashShift.branch_id == branch_id_arq,
+                    db.func.date(CashShift.fecha_apertura) == arqueo.fecha_arqueo
+                )
+            )
+        ).all()
+        for t in turnos_asociados:
+            t.estado = 'ABIERTA'
+            t.fecha_cierre = None
+            t.closed_by_id = None
+            t.arqueo_id = None
+            t.cierre_tardio = False
+            t.minutos_retraso_cierre = 0
+
         SobranteLog.query.filter_by(arqueo_id=arqueo.id).delete()
         db.session.delete(arqueo)
         db.session.commit()
-        flash(f"El arqueo de caja del {fecha_str} ha sido revertido exitosamente.", "success")
+        flash(f"✅ El cierre/arqueo de caja del {fecha_str} ha sido reabierto exitosamente por el Administrador. El turno de caja quedó nuevamente ABIERTO.", "success")
     except Exception as e:
         db.session.rollback()
-        flash("Ocurrió un error al revertir el arqueo de caja.", "danger")
-    return redirect(url_for('arqueo_bp.reporte'))
+        flash(f"Ocurrió un error al reabrir el arqueo de caja: {str(e)}", "danger")
+    if request.form.get('redirect_to') == 'nuevo':
+        return redirect(url_for('arqueo_bp.nuevo', fecha=fecha_str, branch_id=branch_id_arq))
+    return redirect(url_for('arqueo_bp.reporte', fecha_inicio=fecha_str, fecha_fin=fecha_str))
 
 @arqueo_bp.route('/sobrantes', methods=['GET'])
 @login_required

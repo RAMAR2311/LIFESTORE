@@ -289,7 +289,18 @@ def create_app():
             return None
         endpoint = request.endpoint or ''
         if (
-            endpoint in ('arqueo_bp.abrir_turno', 'auth_bp.logout', 'auth_bp.login', 'static', 'service_worker', 'manifest')
+            endpoint in (
+                'arqueo_bp.abrir_turno',
+                'arqueo_bp.nuevo',
+                'arqueo_bp.comprobante_arqueo',
+                'arqueo_bp.imprimir_ticket_arqueo',
+                'arqueo_bp.reporte',
+                'auth_bp.logout',
+                'auth_bp.login',
+                'static',
+                'service_worker',
+                'manifest'
+            )
             or request.path.startswith('/static/')
         ):
             return None
@@ -301,9 +312,25 @@ def create_app():
         if branch_id:
             sucursal = Branch.query.get(branch_id)
             if sucursal and sucursal.tipo != 'bodega':
-                from routes.arqueo import obtener_turno_abierto
-                turno_abierto = obtener_turno_abierto(branch_id)
-                if not turno_abierto:
+                from routes.arqueo import sincronizar_y_validar_turnos
+                turno_hoy, turno_pendiente_cierre, arqueo_hoy_cerrado = sincronizar_y_validar_turnos(branch_id)
+                if turno_pendiente_cierre:
+                    fecha_pend_str = turno_pendiente_cierre.fecha_apertura.strftime('%Y-%m-%d')
+                    fecha_pend_hum = turno_pendiente_cierre.fecha_apertura.strftime('%d/%m/%Y')
+                    flash(
+                        f"⚠️ El turno del día {fecha_pend_hum} quedó abierto sin cierre de caja. "
+                        f"Debes realizar primero el Cierre / Arqueo de ese día antes de abrir el turno de hoy.",
+                        'warning'
+                    )
+                    return redirect(url_for('arqueo_bp.nuevo', fecha=fecha_pend_str))
+                if arqueo_hoy_cerrado:
+                    flash(
+                        f"🔒 La caja de '{sucursal.nombre}' ya realizó su Cierre / Arqueo del día de hoy ({arqueo_hoy_cerrado.fecha_arqueo.strftime('%d/%m/%Y')}). "
+                        f"Solo un Administrador puede reabrir el cierre si necesitas registrar más operaciones hoy.",
+                        'info'
+                    )
+                    return redirect(url_for('arqueo_bp.nuevo', fecha=arqueo_hoy_cerrado.fecha_arqueo.strftime('%Y-%m-%d')))
+                if not turno_hoy:
                     flash('Debes realizar la apertura de turno de caja del día de hoy antes de ingresar al sistema.', 'warning')
                     return redirect(url_for('arqueo_bp.abrir_turno'))
         return None

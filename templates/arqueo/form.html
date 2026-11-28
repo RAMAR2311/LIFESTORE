@@ -26,6 +26,15 @@
         <a href="{{ url_for('arqueo_bp.imprimir_ticket_arqueo', fecha=fecha, autoprint=1) }}" target="_blank" class="btn btn-dark btn-sm rounded-pill px-3 fw-bold shadow-sm">
             <i class="fa-solid fa-receipt me-1"></i> Imprimir Ticket 80mm
         </a>
+        {% if current_user.rol == 'admin' %}
+        <form action="{{ url_for('arqueo_bp.revertir_arqueo', id=arqueo_existente.id) }}" method="POST" class="d-inline" onsubmit="return confirm('¿Deseas REABRIR este cierre de caja? El turno volverá a quedar ABIERTO y se revertirá el asiento bancario de este cierre hasta que se vuelva a cerrar.');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="redirect_to" value="nuevo">
+            <button type="submit" class="btn btn-danger btn-sm rounded-pill px-3 fw-bold shadow-sm">
+                <i class="fa-solid fa-lock-open me-1"></i> Reabrir Cierre (Admin)
+            </button>
+        </form>
+        {% endif %}
     </div>
 </div>
 {% endif %}

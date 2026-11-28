@@ -29,7 +29,19 @@ def procesar_venta():
         user_branch_id = current_user.branch_id if current_user.rol in ['vendedor', 'bodega'] else (session.get('active_branch_id') or 1)
         user_branch = Branch.query.get(user_branch_id)
         es_tienda = bool(user_branch and user_branch.tipo == 'tienda')
-        turno_activo = obtener_turno_sucursal(user_branch_id) if es_tienda else None
+        if es_tienda:
+            from routes.arqueo import sincronizar_y_validar_turnos
+            turno_activo, turno_pendiente_cierre, arqueo_hoy_cerrado = sincronizar_y_validar_turnos(user_branch_id)
+            if turno_pendiente_cierre and current_user.rol == 'vendedor':
+                f_pend_str = turno_pendiente_cierre.fecha_apertura.strftime('%Y-%m-%d')
+                f_pend_hum = turno_pendiente_cierre.fecha_apertura.strftime('%d/%m/%Y')
+                flash(f"⚠️ El turno del día {f_pend_hum} en '{user_branch.nombre}' quedó abierto sin Cierre de Caja. Debes realizar primero el cierre de ese día antes de abrir el turno de hoy.", "warning")
+                return redirect(url_for('arqueo_bp.nuevo', fecha=f_pend_str))
+            if arqueo_hoy_cerrado and current_user.rol == 'vendedor':
+                flash(f"🔒 La tienda '{user_branch.nombre}' ya realizó su Cierre de Caja del día de hoy. Solo un Administrador puede reabrir el cierre.", "info")
+                return redirect(url_for('arqueo_bp.nuevo', fecha=arqueo_hoy_cerrado.fecha_arqueo.strftime('%Y-%m-%d')))
+        else:
+            turno_activo = None
 
         if es_tienda and not turno_activo and current_user.rol == 'vendedor':
             flash(f"Atención: La tienda '{user_branch.nombre}' requiere la Apertura de Caja de tu turno antes de comenzar a registrar ventas.", "warning")
@@ -1531,7 +1543,22 @@ def caja_visual():
         sucursal_obj = None
 
     es_tienda = bool(sucursal_obj and sucursal_obj.tipo == 'tienda')
-    turno_activo = obtener_turno_sucursal(user_branch_id) if (es_tienda and user_branch_id) else None
+    if es_tienda and user_branch_id:
+        from routes.arqueo import sincronizar_y_validar_turnos
+        turno_activo, turno_pendiente_cierre, arqueo_hoy_cerrado = sincronizar_y_validar_turnos(user_branch_id)
+        if turno_pendiente_cierre:
+            f_pend_str = turno_pendiente_cierre.fecha_apertura.strftime('%Y-%m-%d')
+            f_pend_hum = turno_pendiente_cierre.fecha_apertura.strftime('%d/%m/%Y')
+            if current_user.rol == 'vendedor':
+                flash(f"⚠️ El turno del día {f_pend_hum} en '{sucursal_obj.nombre}' quedó abierto sin Cierre de Caja. Debes realizar primero el cierre de ese día antes de abrir el turno de hoy.", "warning")
+                return redirect(url_for('arqueo_bp.nuevo', fecha=f_pend_str))
+            else:
+                flash(f"⚠️ Aviso Admin: La tienda '{sucursal_obj.nombre}' tiene el turno del {f_pend_hum} pendiente de Cierre de Caja (Arqueo).", "warning")
+        if arqueo_hoy_cerrado and current_user.rol == 'vendedor':
+            flash(f"🔒 La tienda '{sucursal_obj.nombre}' ya realizó su Cierre de Caja del día de hoy ({arqueo_hoy_cerrado.fecha_arqueo.strftime('%d/%m/%Y')}). Solo un Administrador puede reabrir el cierre.", "info")
+            return redirect(url_for('arqueo_bp.nuevo', fecha=arqueo_hoy_cerrado.fecha_arqueo.strftime('%Y-%m-%d')))
+    else:
+        turno_activo = None
 
     # Exigencia de apertura de caja y asesores aplica ÚNICAMENTE a sucursales de tipo 'tienda'
     if es_tienda and not turno_activo and current_user.rol == 'vendedor':
