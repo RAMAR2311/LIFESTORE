@@ -831,26 +831,15 @@ def reporte():
 @login_required
 @admin_required
 def revertir_arqueo(id):
-    from models import BankMovement, BankAccount
     arqueo = ArqueoCaja.query.get_or_404(id)
     fecha_str = arqueo.fecha_arqueo.strftime('%Y-%m-%d')
     branch_id_arq = arqueo.branch_id
     try:
+        from services.bank_service import revertir_movimiento_banco
         # 1. Revertir movimientos acreditados a Bancos en ese cierre para que no se dupliquen al volver a cerrar
-        movs_cierre = BankMovement.query.filter_by(
-            origen='ARQUEO_CIERRE',
-            referencia_id=arqueo.id
-        ).all()
-        for mov in movs_cierre:
-            cuenta = BankAccount.query.get(mov.bank_account_id)
-            if cuenta:
-                if mov.tipo_movimiento == 'INGRESO':
-                    cuenta.saldo_actual = Decimal(str(cuenta.saldo_actual or 0)) - Decimal(str(mov.monto or 0))
-                elif mov.tipo_movimiento == 'EGRESO':
-                    cuenta.saldo_actual = Decimal(str(cuenta.saldo_actual or 0)) + Decimal(str(mov.monto or 0))
-            db.session.delete(mov)
+        revertir_movimiento_banco('ARQUEO_CIERRE', arqueo.id)
 
-        # 2. Reabrir el turno de caja (CashShift) asociado a ese cierre para que el local pueda operar o volver a cerrar
+        # 2. Reabrir el turno de caja (CashShift) asociado a ese cierre y desvincular FK antes de borrar el arqueo
         turnos_asociados = CashShift.query.filter(
             db.or_(
                 CashShift.arqueo_id == arqueo.id,
@@ -868,6 +857,9 @@ def revertir_arqueo(id):
             t.arqueo_id = None
             t.cierre_tardio = False
             t.minutos_retraso_cierre = 0
+
+        arqueo.shift_id = None
+        db.session.flush()
 
         SobranteLog.query.filter_by(arqueo_id=arqueo.id).delete()
         db.session.delete(arqueo)
