@@ -436,7 +436,14 @@ def create_app():
             "ALTER TABLE cash_shifts ADD COLUMN ingresos_asesores_json TEXT;",
             "ALTER TABLE warranties ADD COLUMN replacement_product_id INTEGER REFERENCES products(id) ON DELETE SET NULL;",
             "ALTER TABLE warranties ADD COLUMN cambio_sale_id INTEGER REFERENCES sales(id) ON DELETE SET NULL;",
-            "ALTER TABLE warranties ADD COLUMN excedente_cobrado NUMERIC(12, 2) DEFAULT 0.00;"
+            "ALTER TABLE warranties ADD COLUMN excedente_cobrado NUMERIC(12, 2) DEFAULT 0.00;",
+            "ALTER TABLE warranties ALTER COLUMN sale_id DROP NOT NULL;",
+            "ALTER TABLE warranties ADD COLUMN tipo_articulo_manual VARCHAR(30) DEFAULT 'celulares';",
+            "ALTER TABLE warranties ADD COLUMN imei_manual VARCHAR(50);",
+            "ALTER TABLE warranties ADD COLUMN factura_referencia_manual VARCHAR(100);",
+            "ALTER TABLE warranties ADD COLUMN cliente_nombre_manual VARCHAR(150);",
+            "ALTER TABLE warranties ADD COLUMN cliente_documento_manual VARCHAR(50);",
+            "ALTER TABLE warranties ADD COLUMN cliente_telefono_manual VARCHAR(50);"
         ]
         for q in queries:
             try:

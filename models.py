@@ -975,11 +975,17 @@ class ProviderPayment(db.Model):
 class Warranty(db.Model):
     __tablename__ = 'warranties'
     id = db.Column(db.Integer, primary_key=True)
-    sale_id = db.Column(db.Integer, db.ForeignKey('sales.id'), nullable=False)
+    sale_id = db.Column(db.Integer, db.ForeignKey('sales.id'), nullable=True)
     branch_id = db.Column(db.Integer, db.ForeignKey('branches.id'), nullable=True, index=True)
     product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=True)
     variant_id = db.Column(db.Integer, db.ForeignKey('product_variants.id'), nullable=True)
     nombre_manual = db.Column(db.String(200), nullable=True)
+    tipo_articulo_manual = db.Column(db.String(30), nullable=True, default='celulares') # 'celulares' o 'accesorios'
+    imei_manual = db.Column(db.String(50), nullable=True)
+    factura_referencia_manual = db.Column(db.String(100), nullable=True)
+    cliente_nombre_manual = db.Column(db.String(150), nullable=True)
+    cliente_documento_manual = db.Column(db.String(50), nullable=True)
+    cliente_telefono_manual = db.Column(db.String(50), nullable=True)
     quantity = db.Column(db.Integer, default=1)
     reason = db.Column(db.Text, nullable=False)
     resolution = db.Column(db.String(50), default='Pendiente')
@@ -1026,7 +1032,43 @@ class Warranty(db.Model):
     def es_celular(self):
         if self.product and self.product.tipo_inventario == 'celulares':
             return True
+        if not self.product and (self.tipo_articulo_manual == 'celulares' or bool(self.imei_manual and self.imei_manual.strip())):
+            return True
         return False
+
+    @property
+    def imei_display(self):
+        if self.product and self.product.imei:
+            return self.product.imei
+        return self.imei_manual or None
+
+    @property
+    def factura_origen_display(self):
+        if self.sale and self.sale.numero_factura:
+            return self.sale.numero_factura
+        if self.sale_id:
+            return f"Fac #{self.sale_id}"
+        if self.factura_referencia_manual:
+            return f"Previa: {self.factura_referencia_manual}"
+        return "Venta Previa al Sistema"
+
+    @property
+    def cliente_nombre_display(self):
+        if self.sale and self.sale.cliente and self.sale.cliente.nombre:
+            return self.sale.cliente.nombre
+        return self.cliente_nombre_manual or 'Consumidor Final'
+
+    @property
+    def cliente_documento_display(self):
+        if self.sale and self.sale.cliente and self.sale.cliente.documento:
+            return self.sale.cliente.documento
+        return self.cliente_documento_manual or ''
+
+    @property
+    def cliente_telefono_display(self):
+        if self.sale and self.sale.cliente and self.sale.cliente.telefono:
+            return self.sale.cliente.telefono
+        return self.cliente_telefono_manual or ''
 
     @property
     def es_accesorio(self):

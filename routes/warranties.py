@@ -153,22 +153,11 @@ def search_sale():
 @warranties_bp.route('/nueva', methods=['POST'])
 @login_required
 def create_warranty():
-    sale_id = request.form.get('sale_id')
+    modo_registro = (request.form.get('modo_registro') or 'factura').strip()
+    sale_id_raw = (request.form.get('sale_id') or '').strip()
+    sale_id = int(sale_id_raw) if sale_id_raw.isdigit() else None
     detail_index_str = request.form.get('detail_index') # formato "product_id|nombre_manual|variant_id"
     reason = request.form.get('reason', '').strip()
-
-    if not sale_id or not detail_index_str or not reason:
-        flash('Todos los campos son obligatorios.', 'danger')
-        return redirect(url_for('warranties_bp.index'))
-
-    # Parse detail
-    parts = detail_index_str.split('|')
-    product_id_str = parts[0]
-    nombre_manual = parts[1] if len(parts) > 1 else None
-    variant_id_str = parts[2] if len(parts) > 2 else None
-
-    product_id = int(product_id_str) if (product_id_str and product_id_str not in ('None', 'null', '')) else None
-    variant_id = int(variant_id_str) if (variant_id_str and variant_id_str not in ('None', 'null', '')) else None
 
     # Determinar la sucursal física donde se radica el reclamo
     if current_user.rol in ['vendedor', 'bodega']:
@@ -177,7 +166,8 @@ def create_warranty():
             branch_def = Branch.query.filter_by(activa=True).order_by(Branch.id.asc()).first()
             receiving_branch_id = branch_def.id if branch_def else 1
     else:
-        active_b = session.get('active_branch_id')
+        branch_form = request.form.get('branch_id', type=int)
+        active_b = branch_form or session.get('active_branch_id')
         if active_b:
             receiving_branch_id = int(active_b)
         else:
@@ -190,12 +180,63 @@ def create_warranty():
     detalles_esteticos = request.form.get('detalles_esteticos', '').strip()
     porcentaje_bateria = request.form.get('porcentaje_bateria', type=int)
 
+    product_id = None
+    variant_id = None
+    nombre_manual = None
+    tipo_articulo_manual = 'celulares'
+    imei_manual = None
+    factura_referencia_manual = None
+    cliente_nombre_manual = None
+    cliente_documento_manual = None
+    cliente_telefono_manual = None
+
+    if modo_registro == 'manual' or not sale_id:
+        sale_id = None
+        nombre_manual = (request.form.get('nombre_articulo_manual') or '').strip()
+        tipo_articulo_manual = (request.form.get('tipo_articulo_manual') or 'celulares').strip()
+        imei_manual = (request.form.get('imei_manual') or '').strip() or None
+        factura_referencia_manual = (request.form.get('factura_referencia_manual') or '').strip() or 'Venta Previa al Sistema'
+        cliente_nombre_manual = (request.form.get('cliente_nombre_manual') or '').strip() or 'Consumidor Final'
+        cliente_documento_manual = (request.form.get('cliente_documento_manual') or '').strip() or None
+        cliente_telefono_manual = (request.form.get('cliente_telefono_manual') or '').strip() or None
+
+        if not nombre_manual or not reason:
+            flash('Debes indicar el nombre/modelo del artículo y la descripción de la falla.', 'danger')
+            return redirect(url_for('warranties_bp.index'))
+
+        # Si ingresó un IMEI manual y el producto existió alguna vez en products, vincularlo opcionalmente
+        if imei_manual:
+            prod_match = Product.query.filter(
+                db.or_(Product.imei == imei_manual, Product.imei2 == imei_manual)
+            ).first()
+            if prod_match:
+                product_id = prod_match.id
+    else:
+        if not sale_id or not detail_index_str or not reason:
+            flash('Todos los campos son obligatorios.', 'danger')
+            return redirect(url_for('warranties_bp.index'))
+
+        # Parse detail
+        parts = detail_index_str.split('|')
+        product_id_str = parts[0]
+        nombre_manual = parts[1] if len(parts) > 1 else None
+        variant_id_str = parts[2] if len(parts) > 2 else None
+
+        product_id = int(product_id_str) if (product_id_str and product_id_str not in ('None', 'null', '')) else None
+        variant_id = int(variant_id_str) if (variant_id_str and variant_id_str not in ('None', 'null', '')) else None
+
     warranty = Warranty()
     warranty.sale_id = sale_id
     warranty.branch_id = receiving_branch_id
     warranty.product_id = product_id
     warranty.variant_id = variant_id
     warranty.nombre_manual = nombre_manual
+    warranty.tipo_articulo_manual = tipo_articulo_manual
+    warranty.imei_manual = imei_manual
+    warranty.factura_referencia_manual = factura_referencia_manual
+    warranty.cliente_nombre_manual = cliente_nombre_manual
+    warranty.cliente_documento_manual = cliente_documento_manual
+    warranty.cliente_telefono_manual = cliente_telefono_manual
     warranty.quantity = 1
     warranty.reason = reason
     warranty.motivo_reportado = reason
@@ -372,13 +413,13 @@ def dar_cambio_garantia(id):
             db.session.add(nueva_venta)
             db.session.flush()
 
-            # Clonar/Vincular los datos del cliente original (SaleClient) a esta nueva venta
+            # Clonar/Vincular los datos del cliente original (SaleClient o datos manuales de la garantía) a esta nueva venta
             orig_client = warranty.sale.cliente if (warranty.sale and warranty.sale.cliente) else None
             nuevo_cliente = SaleClient(
                 sale_id=nueva_venta.id,
-                nombre=orig_client.nombre if orig_client else 'Cliente Garantía',
-                documento=orig_client.documento if orig_client else 'N/A',
-                telefono=orig_client.telefono if orig_client else 'N/A',
+                nombre=orig_client.nombre if orig_client else (warranty.cliente_nombre_manual or 'Cliente Garantía'),
+                documento=orig_client.documento if orig_client else (warranty.cliente_documento_manual or 'N/A'),
+                telefono=orig_client.telefono if orig_client else (warranty.cliente_telefono_manual or 'N/A'),
                 email=orig_client.email if orig_client else None,
                 direccion=orig_client.direccion if orig_client else None
             )

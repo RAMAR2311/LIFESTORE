@@ -247,7 +247,7 @@ def enviar_desde_garantia(warranty_id):
 
     # Datos del celular asociado a la garantía
     prod = garantia.product
-    imei = prod.imei if (prod and prod.imei) else None
+    imei = (prod.imei if (prod and prod.imei) else None) or getattr(garantia, 'imei_manual', None)
     marca = prod.marca if prod else 'N/A'
     modelo = prod.modelo_celular if prod else (garantia.nombre_manual or (prod.nombre if prod else 'Equipo Garantía'))
     color = prod.color if prod else None

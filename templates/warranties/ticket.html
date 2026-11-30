@@ -104,10 +104,12 @@
 
     <div class="border-top border-bottom mt-2 mb-2" style="text-align: left; font-size: 0.78rem; line-height: 1.35; padding: 6px 0;">
         <p style="font-weight: bold; margin: 0 0 3px 0; text-transform: uppercase; font-size: 0.72rem; letter-spacing: 0.5px;">DATOS DEL CLIENTE</p>
-        <div style="margin-bottom: 1px;"><strong>Cédula:</strong> {{ warranty.sale.cliente.documento if warranty.sale and warranty.sale.cliente else 'N/A' }}</div>
-        <div style="margin-bottom: 1px;"><strong>Nombre:</strong> {{ warranty.sale.cliente.nombre if warranty.sale and warranty.sale.cliente else 'N/A' }}</div>
+        <div style="margin-bottom: 1px;"><strong>Cédula:</strong> {{ warranty.cliente_documento_display or 'N/A' }}</div>
+        <div style="margin-bottom: 1px;"><strong>Nombre:</strong> {{ warranty.cliente_nombre_display }}</div>
+        {% if warranty.cliente_telefono_display %}
+            <div style="margin-bottom: 1px;"><strong>Teléfono:</strong> {{ warranty.cliente_telefono_display }}</div>
+        {% endif %}
         {% if warranty.sale and warranty.sale.cliente %}
-            <div style="margin-bottom: 1px;"><strong>Teléfono:</strong> {{ warranty.sale.cliente.telefono }}</div>
             {% if warranty.sale.cliente.email %}<div style="margin-bottom: 1px;"><strong>Correo:</strong> {{ warranty.sale.cliente.email }}</div>{% endif %}
             {% if warranty.sale.cliente.direccion %}<div><strong>Dirección:</strong> {{ warranty.sale.cliente.direccion }}</div>{% endif %}
         {% endif %}
@@ -115,8 +117,8 @@
 
     <div class="border-bottom mb-2" style="font-size: 0.78rem; line-height: 1.35; padding-bottom: 6px;">
         <p style="font-weight: bold; margin: 0 0 3px 0; text-transform: uppercase; font-size: 0.72rem; letter-spacing: 0.5px;">DATOS DE LA COMPRA</p>
-        <div style="margin-bottom: 1px;"><strong>Factura Origen:</strong> #{{ warranty.sale_id }}</div>
-        <div><strong>Fecha Venta:</strong> {{ warranty.sale.fecha_venta.strftime('%d/%m/%Y') }}</div>
+        <div style="margin-bottom: 1px;"><strong>Factura Origen:</strong> {{ warranty.factura_origen_display }}</div>
+        <div><strong>Fecha Venta:</strong> {{ warranty.sale.fecha_venta.strftime('%d/%m/%Y') if warranty.sale else 'Venta previa al sistema' }}</div>
     </div>
 
     <div class="border-bottom mb-2" style="font-size: 0.78rem; line-height: 1.35; padding-bottom: 6px;">
@@ -148,8 +150,8 @@
     <div class="border-bottom mb-2">
         <p class="fw-bold">ARTÍCULO REPORTADO</p>
         <p class="mt-1">{{ warranty.product.nombre if warranty.product else warranty.nombre_manual }}</p>
-        {% if warranty.product and warranty.product.imei %}
-        <p class="small">IMEI: {{ warranty.product.imei }}</p>
+        {% if warranty.imei_display %}
+        <p class="small">IMEI: {{ warranty.imei_display }}</p>
         {% endif %}
     </div>
 
@@ -208,12 +210,12 @@
         Aliado tecnológico ZENIC SAS
     </div>
 
-    {% if warranty.sale and warranty.sale.cliente and warranty.sale.cliente.telefono %}
-        {% set phone = warranty.sale.cliente.telefono|replace(' ', '')|replace('*', '')|replace('-', '')|replace('+', '') %}
+    {% if warranty.cliente_telefono_display %}
+        {% set phone = warranty.cliente_telefono_display|replace(' ', '')|replace('*', '')|replace('-', '')|replace('+', '') %}
         {% if not phone.startswith('57') and phone|length == 10 %}
             {% set phone = '57' ~ phone %}
         {% endif %}
-        {% set mensaje = "Hola " ~ warranty.sale.cliente.nombre ~ "! Aquí tienes tu ticket de ingreso de garantía en LifeStore - Celulares: " ~ request.url %}
+        {% set mensaje = "Hola " ~ warranty.cliente_nombre_display ~ "! Aquí tienes tu ticket de ingreso de garantía en LifeStore - Celulares: " ~ request.url %}
         <div class="d-print-none text-center">
             <a href="https://wa.me/{{ phone }}?text={{ mensaje|urlencode }}" 
                target="_blank" 
