@@ -365,7 +365,15 @@
                 <td class="font-mono">{{ v.fecha_venta.strftime('%H:%M') }}</td>
                 <td>
                     {% for d in v.detalles %}
-                        <div><strong>{{ d.cantidad_vendida }}x</strong> {{ d.producto.nombre if d.producto else (d.nombre_manual or 'Artículo') }}</div>
+                        {% set es_reg = d.es_obsequio or ((d.precio_venta_final or 0)|float == 0) %}
+                        <div>
+                            <strong>{{ d.cantidad_vendida }}x</strong> {{ d.producto.nombre if d.producto else (d.nombre_manual or 'Artículo') }}
+                            {% if es_reg %}
+                                <span style="background: #DCFCE7; color: #15803D; font-weight: 700; font-size: 0.66rem; padding: 1px 6px; border-radius: 99px; border: 1px solid #86EFAC; margin-left: 4px;">OBSEQUIO ($0)</span>
+                            {% else %}
+                                <span class="font-mono" style="color: var(--muted); font-size: 0.72rem; margin-left: 4px;">(${{ (d.precio_venta_final * d.cantidad_vendida)|cop|replace(',', '.') }})</span>
+                            {% endif %}
+                        </div>
                     {% endfor %}
                 </td>
                 <td>
@@ -415,6 +423,37 @@
         </tbody>
     </table>
     {% endif %}
+
+    <!-- TABLA SEPARADA DE OBSEQUIOS ENTREGADOS EN EL DÍA -->
+    <div style="font-size: 0.72rem; font-weight: 800; text-transform: uppercase; color: var(--muted); margin-bottom: 4px;">
+        <i class="fa-solid fa-gift"></i> {{ '3' if gastos else '2' }}. Obsequios Entregados en el Día ({{ total_unidades_obsequios or 0 }} ud(s).)
+    </div>
+    <table class="items-table">
+        <thead>
+            <tr>
+                <th width="16%">Remisión / Ticket</th>
+                <th width="10%">Hora</th>
+                <th width="50%">Accesorio / Artículo Obsequiado</th>
+                <th width="10%" class="text-center">Cant.</th>
+                <th width="14%" class="text-right">Registro Caja</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for obs in (obsequios or []) %}
+            <tr>
+                <td class="font-mono" style="font-weight: 700;">{{ obs.numero_factura }}</td>
+                <td class="font-mono">{{ obs.hora }}</td>
+                <td>{{ obs.producto_nombre }} <span style="color: var(--muted); font-size: 0.7rem;">({{ obs.sku }})</span></td>
+                <td class="text-center font-mono" style="font-weight: 700;">{{ obs.cantidad }}x</td>
+                <td class="text-right font-mono" style="font-weight: 700; color: #15803D;">OBSEQUIO ($0)</td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="5" class="text-center" style="color: var(--muted); padding: 8px;">No se registraron obsequios ($0) en esta jornada.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
 
     <!-- RESUMEN DE MÉTODOS DE PAGO Y CONCILIACIÓN DE EFECTIVO -->
     {% set base_val = (arqueo.base_inicial if arqueo else (turno.base_inicial_efectivo if turno else 0))|float %}

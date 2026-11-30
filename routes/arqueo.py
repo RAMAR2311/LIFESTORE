@@ -397,6 +397,43 @@ def calcular_desglose_metodos_dia(ventas_del_dia):
                 desglose[metodo] = desglose.get(metodo, Decimal('0')) + Decimal(str(v.monto_total or 0))
     return desglose
 
+
+def extraer_obsequios_dia(ventas_lista):
+    """Extrae todos los ítems entregados como obsequio ($0 o es_obsequio=True) en las ventas del día/período."""
+    obsequios = []
+    total_unidades = 0
+    total_costo = Decimal('0.00')
+
+    for v in ventas_lista:
+        for d in (v.detalles or []):
+            precio_final = Decimal(str(d.precio_venta_final or 0))
+            es_regalo = bool(getattr(d, 'es_obsequio', False) or precio_final == Decimal('0'))
+            if es_regalo:
+                prod_nom = d.nombre_manual or (d.producto.nombre if d.producto else 'Accesorio Obsequio')
+                if d.variante and d.variante.nombre_variante:
+                    prod_nom = f"{prod_nom} ({d.variante.nombre_variante})"
+                sku_txt = d.producto.sku if (d.producto and d.producto.sku) else 'EXT'
+                cant = int(d.cantidad_vendida or 1)
+                costo_u = Decimal(str(getattr(d, 'costo_unitario', None) or (d.producto.precio_costo if d.producto else 0) or 0))
+                costo_sub = costo_u * Decimal(str(cant))
+
+                obsequios.append({
+                    'sale_id': v.id,
+                    'numero_factura': v.numero_factura or f"#{v.id:05d}",
+                    'hora': v.fecha_venta.strftime('%H:%M') if v.fecha_venta else '-',
+                    'fecha': v.fecha_venta.strftime('%d/%m/%Y') if v.fecha_venta else '-',
+                    'producto_nombre': prod_nom,
+                    'sku': sku_txt,
+                    'cantidad': cant,
+                    'costo_unitario': costo_u,
+                    'costo_total': costo_sub,
+                    'cliente': v.cliente.nombre if (getattr(v, 'cliente', None) and v.cliente.nombre) else 'Cliente Directo'
+                })
+                total_unidades += cant
+                total_costo += costo_sub
+
+    return obsequios, total_unidades, total_costo
+
 def procesar_unidades_ch(ventas):
     desglose = []
     total_general_ch = Decimal('0')
@@ -514,6 +551,7 @@ def nuevo():
 
     ventas_del_dia = ventas_query.order_by(Sale.fecha_venta.asc()).all()
     total_efectivo, total_transferencia, total_retomas = calcular_totales_dia(ventas_del_dia)
+    obsequios_del_dia, total_unidades_obsequios, total_costo_obsequios = extraer_obsequios_dia(ventas_del_dia)
 
     # Calcular gastos del día aislados por sucursal (incluye Gastos Diarios y Abonos a Proveedores hechos desde este local)
     gastos_query = Expense.query.filter(
@@ -611,6 +649,8 @@ def nuevo():
             total_unidades_ch=Decimal('0.00'),
             total_celulares=Decimal('0.00'),
             total_retomas_sistema=total_retomas,
+            tiene_obsequio=(total_unidades_obsequios > 0),
+            costo_total_obsequios=total_costo_obsequios,
             tipo_arqueo='general',
             sucursal=arqueo_branch_nombre,
             efectivo_fisico=efectivo_fisico_val,
@@ -694,6 +734,9 @@ def nuevo():
         gastos_externos=gastos_externos,
         gastos_diarios_registros=gastos_diarios_registros,
         ventas_del_dia=ventas_del_dia,
+        obsequios_del_dia=obsequios_del_dia,
+        total_unidades_obsequios=total_unidades_obsequios,
+        total_costo_obsequios=total_costo_obsequios,
         branch_nombre=arqueo_branch_nombre
     )
 
@@ -815,6 +858,7 @@ def reporte():
         if active_b_id:
             gastos_query = gastos_query.filter(Expense.branch_id == int(active_b_id))
     gastos_periodo = gastos_query.order_by(Expense.fecha_gasto.asc()).all()
+    obsequios_periodo, total_unidades_obsequios, total_costo_obsequios = extraer_obsequios_dia(ventas_periodo)
 
     return render_template(
         'arqueo/reporte.html',
@@ -824,7 +868,10 @@ def reporte():
         fecha_fin=fecha_fin_str,
         fecha_generacion=fecha_generacion,
         ventas_periodo=ventas_periodo,
-        gastos_periodo=gastos_periodo
+        gastos_periodo=gastos_periodo,
+        obsequios_periodo=obsequios_periodo,
+        total_unidades_obsequios=total_unidades_obsequios,
+        total_costo_obsequios=total_costo_obsequios
     )
 
 @arqueo_bp.route('/revertir/<int:id>', methods=['POST'])
@@ -976,6 +1023,7 @@ def imprimir_ticket_arqueo():
                 total_transferencia += float(v.monto_total or 0)
                 
     total_gastos = sum(float(g.monto or 0) for g in gastos)
+    obsequios_dia, total_unidades_obsequios, total_costo_obsequios = extraer_obsequios_dia(ventas)
     fecha_generacion = obtener_hora_bogota().strftime('%d/%m/%Y %I:%M %p')
     
     # Buscar turno de caja asociado para trazabilidad de custodia
@@ -1002,6 +1050,9 @@ def imprimir_ticket_arqueo():
         asesores_nombres=asesores_nombres,
         ventas=ventas,
         gastos=gastos,
+        obsequios=obsequios_dia,
+        total_unidades_obsequios=total_unidades_obsequios,
+        total_costo_obsequios=total_costo_obsequios,
         total_efectivo=total_efectivo,
         total_transferencia=total_transferencia,
         total_ventas=total_ventas,
@@ -1064,6 +1115,7 @@ def comprobante_arqueo():
     total_ventas = float(total_efectivo) + float(total_transferencia)
     total_gastos = sum(float(g.monto or 0) for g in gastos)
     gastos_efectivo = sum(float(g.monto or 0) for g in gastos if (g.metodo_pago or 'efectivo').lower() == 'efectivo')
+    obsequios_dia, total_unidades_obsequios, total_costo_obsequios = extraer_obsequios_dia(ventas)
     fecha_generacion = obtener_hora_bogota().strftime('%d/%m/%Y %I:%M %p')
 
     turno = None
@@ -1092,6 +1144,9 @@ def comprobante_arqueo():
         asesores_nombres=asesores_nombres,
         ventas=ventas,
         gastos=gastos,
+        obsequios=obsequios_dia,
+        total_unidades_obsequios=total_unidades_obsequios,
+        total_costo_obsequios=total_costo_obsequios,
         total_efectivo=total_efectivo,
         total_transferencia=total_transferencia,
         total_ventas=total_ventas,

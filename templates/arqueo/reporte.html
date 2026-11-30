@@ -219,6 +219,7 @@
                             <td>
                                 <ul class="mb-0 ps-3" style="font-size: 0.85rem;">
                                     {% for detalle in v.detalles %}
+                                    {% set es_reg = detalle.es_obsequio or ((detalle.precio_venta_final or 0)|float == 0) %}
                                     <li>
                                         <strong>{{ detalle.cantidad_vendida }}x</strong> 
                                         {% if detalle.nombre_manual %}
@@ -230,6 +231,11 @@
                                             {% endif %}
                                         {% else %}
                                             Artículo (ID: {{ detalle.product_id or 'S/N' }})
+                                        {% endif %}
+                                        {% if es_reg %}
+                                            <span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill px-2 ms-1" style="font-size: 0.65rem;">🎁 OBSEQUIO ($0)</span>
+                                        {% else %}
+                                            <span class="text-muted font-mono ms-1" style="font-size: 0.75rem;">(${{ (detalle.precio_venta_final * detalle.cantidad_vendida)|cop|replace(',', '.') }})</span>
                                         {% endif %}
                                     </li>
                                     {% endfor %}
@@ -295,7 +301,52 @@
             </div>
             {% endif %}
 
-
+            <!-- DETALLE SEPARADO DE OBSEQUIOS ENTREGADOS EN EL PERIODO -->
+            <div class="mt-5 pt-4 border-top">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <h4 class="fw-bold text-brand-black m-0">
+                        <i class="fa-solid fa-gift me-2 text-success"></i> Detalle de Obsequios Entregados en el Período
+                    </h4>
+                    <span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill px-3 py-1.5">
+                        🎁 Total Obsequios: {{ total_unidades_obsequios or 0 }} ud(s).
+                    </span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered align-middle table-hover">
+                        <thead class="table-light text-center text-uppercase" style="font-size: 0.8rem;">
+                            <tr>
+                                <th width="14%">Ticket / Factura</th>
+                                <th width="14%">Fecha y Hora</th>
+                                <th>Accesorio / Artículo Obsequiado</th>
+                                <th width="10%">Cant.</th>
+                                <th width="16%">Registro en Caja</th>
+                            </tr>
+                        </thead>
+                        <tbody style="font-size: 0.85rem;">
+                            {% for obs in (obsequios_periodo or []) %}
+                            <tr>
+                                <td class="text-center fw-bold text-secondary">{{ obs.numero_factura }}</td>
+                                <td class="text-center text-muted">{{ obs.fecha }} {{ obs.hora }}</td>
+                                <td>
+                                    <strong>{{ obs.producto_nombre }}</strong>
+                                    <span class="text-muted small font-mono ms-1">({{ obs.sku }})</span>
+                                </td>
+                                <td class="text-center fw-bold">{{ obs.cantidad }}x</td>
+                                <td class="text-center">
+                                    <span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill px-2.5">
+                                        🎁 OBSEQUIO ($0)
+                                    </span>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="5" class="text-center text-muted p-3">No se entregaron obsequios ($0) en este período.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
 
             <!-- Firmas Contables (Solo visibles al imprimir el PDF de tamaño carta) -->
             <div class="row mt-5 pt-5 d-none d-print-flex">

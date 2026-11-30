@@ -307,14 +307,27 @@
         {% endfor %}
         {% endif %}
 
+        <!-- DETALLE DE OBSEQUIOS ENTREGADOS EN EL DÍA -->
+        <div class="section-title" style="margin-top: 15px;">OBSEQUIOS DEL DÍA ({{ total_unidades_obsequios or 0 }} UDS)</div>
+        {% if obsequios %}
+            {% for obs in obsequios %}
+            <div class="prod-item" style="margin-bottom: 4px;">
+                <span class="prod-name">• <strong>{{ obs.cantidad }}x</strong> {{ obs.producto_nombre }} ({{ obs.numero_factura }})</span>
+                <span class="prod-price">OBSEQUIO $0</span>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="info" style="font-size: 0.74rem; font-style: italic;">Sin obsequios registrados hoy.</div>
+        {% endif %}
+
         <!-- DETALLE DE VENTAS Y PRODUCTOS INVOLUCRADOS -->
         <div class="section-title" style="margin-top: 20px;">DETALLE DE VENTAS ({{ ventas|length }})</div>
 
         {% for v in ventas %}
         <div class="sale-card">
             <div class="sale-header">
-                <span>Ticket #{{ "%05d"|format(v.id) }}</span>
-                <span>${{ v.monto_total|cop }}</span>
+                <span>{{ v.numero_factura or ('Ticket #' ~ "%05d"|format(v.id)) }}</span>
+                <span>${{ v.monto_total|cop|replace(',', '.') }}</span>
             </div>
             <div class="sale-meta">
                 Hora: {{ v.fecha_venta.strftime('%I:%M %p') }} | Método: 
@@ -328,6 +341,7 @@
             </div>
             
             {% for d in v.detalles %}
+            {% set es_reg = d.es_obsequio or ((d.precio_venta_final or 0)|float == 0) %}
             <div class="prod-item">
                 <span class="prod-name">• {{ d.cantidad_vendida }}x 
                     {% if d.nombre_manual %}
@@ -336,7 +350,13 @@
                         {{ d.producto.nombre if d.producto else 'Producto' }}
                     {% endif %}
                 </span>
-                <span class="prod-price">${{ (d.precio_venta_final * d.cantidad_vendida)|cop }}</span>
+                <span class="prod-price">
+                    {% if es_reg %}
+                        OBSEQUIO $0
+                    {% else %}
+                        ${{ (d.precio_venta_final * d.cantidad_vendida)|cop|replace(',', '.') }}
+                    {% endif %}
+                </span>
             </div>
             {% endfor %}
         </div>
