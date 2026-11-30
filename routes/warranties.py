@@ -159,19 +159,21 @@ def create_warranty():
     detail_index_str = request.form.get('detail_index') # formato "product_id|nombre_manual|variant_id"
     reason = request.form.get('reason', '').strip()
 
-    # Determinar la sucursal física donde se radica el reclamo
-    if current_user.rol in ['vendedor', 'bodega']:
+    # Determinar la sucursal física donde se radica el reclamo:
+    # 1. Si el usuario es vendedor/bodega, siempre es su local asignado.
+    # 2. Si tiene factura original (sale_id), hereda el local de esa factura.
+    # 3. Si no, usa la sede activa en el selector superior.
+    sale_obj_for_branch = Sale.query.get(sale_id) if sale_id else None
+    if current_user.rol in ['vendedor', 'bodega'] and current_user.branch_id:
         receiving_branch_id = current_user.branch_id
-        if not receiving_branch_id:
-            branch_def = Branch.query.filter_by(activa=True).order_by(Branch.id.asc()).first()
-            receiving_branch_id = branch_def.id if branch_def else 1
+    elif sale_obj_for_branch and sale_obj_for_branch.branch_id:
+        receiving_branch_id = sale_obj_for_branch.branch_id
     else:
-        branch_form = request.form.get('branch_id', type=int)
-        active_b = branch_form or session.get('active_branch_id')
+        active_b = session.get('active_branch_id')
         if active_b:
             receiving_branch_id = int(active_b)
         else:
-            branch_def = Branch.query.filter_by(activa=True).order_by(Branch.id.asc()).first()
+            branch_def = Branch.query.filter_by(activa=True, tipo='tienda').order_by(Branch.id.asc()).first()
             receiving_branch_id = branch_def.id if branch_def else 1
 
     # Checklist inicial de recepción
@@ -286,12 +288,16 @@ def entregar_garantia(id):
 
 @warranties_bp.route('/dar-cambio/<int:id>', methods=['POST'])
 @login_required
-@admin_required
 def dar_cambio_garantia(id):
     """
     Flujo completo de Garantías Comerciales con Entrega de Equipo de Cambio (Reemplazo)
     y Gestión Financiera de Excedente (Upgrade) en una sola transacción atómica.
+    Accesible para el vendedor en su local y para el administrador.
     """
+    if current_user.rol not in ['admin', 'vendedor', 'bodega']:
+        flash('No tienes permisos para registrar cambios de garantía.', 'danger')
+        return redirect(url_for('warranties_bp.index'))
+
     warranty = Warranty.query.get_or_404(id)
 
     # 1. Validaciones Previas
@@ -340,17 +346,6 @@ def dar_cambio_garantia(id):
             flash(f"El equipo '{replacement.nombre}' (IMEI: {replacement.imei or replacement.sku}) no tiene stock disponible ({replacement.cantidad_stock}).", 'danger')
             return redirect(url_for('warranties_bp.index'))
 
-        # Determinar la sede donde se radica la operación de garantía / venta del excedente
-        target_branch_id = (
-            branch_id_form
-            or warranty.branch_id
-            or (warranty.sale.branch_id if warranty.sale else None)
-            or session.get('active_branch_id')
-        )
-        if not target_branch_id:
-            b_def = Branch.query.filter_by(activa=True).order_by(Branch.id.asc()).first()
-            target_branch_id = b_def.id if b_def else 1
-
         # 2. Afectación de Inventario del Equipo de Reemplazo (Multi-sede BranchStock + Product + Kardex)
         stock_anterior_val = int(replacement.cantidad_stock or 1)
         bs_rows = BranchStock.query.filter(
@@ -358,9 +353,32 @@ def dar_cambio_garantia(id):
             BranchStock.cantidad > 0
         ).with_for_update().all()
 
+        # Determinar automáticamente el local de la operación:
+        # Prioridad: 1) Local del vendedor en sesión, 2) Local de la factura original,
+        # 3) Local donde está el celular de reemplazo, 4) Local de la garantía, 5) Sede activa.
+        auto_branch_id = None
+        if current_user.rol in ['vendedor', 'bodega'] and current_user.branch_id:
+            auto_branch_id = current_user.branch_id
+        elif warranty.sale and warranty.sale.branch_id:
+            auto_branch_id = warranty.sale.branch_id
+        elif bs_rows:
+            auto_branch_id = bs_rows[0].branch_id
+        elif warranty.branch_id:
+            auto_branch_id = warranty.branch_id
+        elif session.get('active_branch_id'):
+            auto_branch_id = int(session.get('active_branch_id'))
+
+        if not auto_branch_id:
+            b_def = Branch.query.filter_by(activa=True, tipo='tienda').order_by(Branch.id.asc()).first()
+            auto_branch_id = b_def.id if b_def else 1
+
+        target_branch_id = branch_id_form or auto_branch_id
+        # Si la garantía había quedado asociada a una sede antigua 'Principal' inactiva o genérica, corregirla al local real
+        if warranty.sale and warranty.sale.branch_id:
+            warranty.branch_id = warranty.sale.branch_id
+
         stock_origin_branch_id = target_branch_id
         if bs_rows:
-            # Priorizar descontar de la sede seleccionada o donde estaba ubicado el equipo
             bs_target = next((b for b in bs_rows if b.branch_id == target_branch_id), bs_rows[0])
             stock_origin_branch_id = bs_target.branch_id
             for b_row in bs_rows:
