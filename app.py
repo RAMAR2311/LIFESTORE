@@ -443,7 +443,8 @@ def create_app():
             "ALTER TABLE warranties ADD COLUMN factura_referencia_manual VARCHAR(100);",
             "ALTER TABLE warranties ADD COLUMN cliente_nombre_manual VARCHAR(150);",
             "ALTER TABLE warranties ADD COLUMN cliente_documento_manual VARCHAR(50);",
-            "ALTER TABLE warranties ADD COLUMN cliente_telefono_manual VARCHAR(50);"
+            "ALTER TABLE warranties ADD COLUMN cliente_telefono_manual VARCHAR(50);",
+            "ALTER TABLE users ADD COLUMN permisos_json TEXT;"
         ]
         for q in queries:
             try:

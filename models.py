@@ -221,6 +221,129 @@ class StockTransferItem(db.Model):
         super(StockTransferItem, self).__init__(**kwargs)
 
 
+CATALOGO_PERMISOS_SISTEMA = [
+    {
+        'grupo': 'VENTAS & CAJA',
+        'icono': 'fa-cash-register',
+        'color': 'success',
+        'permisos': [
+            ('punto_pago', 'Punto de Pago'),
+            ('catalogo_celulares', 'Catálogo Celulares'),
+            ('historial_ventas', 'Historial de Ventas'),
+            ('ventas_hoy', 'Ventas del Día'),
+            ('directorio_clientes', 'Directorio Clientes'),
+            ('abrir_turno', 'Abrir Turno Caja'),
+            ('arqueo_cierre', 'Arqueo & Cierre'),
+            ('auditoria_turnos', 'Auditoría Turnos'),
+            ('log_sobrantes', 'Log de Sobrantes'),
+            ('garantias', 'Garantías Clientes'),
+            ('perdidas_accesorios', 'Pérdidas / Mermas Accesorios'),
+            ('soporte_tecnico', 'Soporte Técnico'),
+        ]
+    },
+    {
+        'grupo': 'INVENTARIO & COMPRAS',
+        'icono': 'fa-boxes-stacked',
+        'color': 'warning',
+        'permisos': [
+            ('inventario_celulares', 'Inventario Celulares'),
+            ('inventario_accesorios', 'Inventario Accesorios'),
+            ('celulares_externos', 'Celulares Externos'),
+            ('accesorios_externos', 'Accesorios Externos'),
+            ('retomas', 'Retomas'),
+            ('compras', 'Compras (Ingresos)'),
+            ('proveedores', 'Directorio Proveedores'),
+            ('traslados', 'Traslado de Stock'),
+            ('cambio_celulares', 'Cambio Celulares'),
+            ('maneos', 'Maneos'),
+            ('trazabilidad_imei', 'Trazabilidad IMEI'),
+            ('trazabilidad_kardex', 'Trazabilidad Kardex'),
+            ('alerta_equipos', 'Alerta Equipos'),
+            ('combos_obsequios', 'Combos Obsequios'),
+        ]
+    },
+    {
+        'grupo': 'ADMINISTRACIÓN & FINANZAS',
+        'icono': 'fa-building-columns',
+        'color': 'primary',
+        'permisos': [
+            ('dashboard_admin', 'Dashboard Principal'),
+            ('sucursales', 'Sucursales & Bodegas'),
+            ('asesores', 'Asesores de Venta'),
+            ('nomina', 'Nómina Asesores'),
+            ('rendimiento_asesores', 'Rendimiento Asesores'),
+            ('vales', 'Vales'),
+            ('gastos', 'Control de Gastos'),
+            ('bancos', 'Bancos & Métodos de Pago'),
+            ('aprobaciones', 'Aprobaciones Especiales'),
+            ('auditoria', 'Bitácora de Auditoría'),
+            ('zenic_ia', 'ZENIC Asistente IA'),
+            ('bodega_mayorista', 'Operación Bodega Mayorista'),
+        ]
+    }
+]
+
+TODOS_CODIGOS_PERMISOS = [
+    cod for grp in CATALOGO_PERMISOS_SISTEMA for cod, _lbl in grp['permisos']
+]
+
+PERMISOS_POR_DEFECTO_ROL = {
+    'admin': list(TODOS_CODIGOS_PERMISOS),
+    'coordinador': [
+        # Todos los solicitados en la matriz de VENTAS & CAJA + INVENTARIO & COMPRAS
+        'punto_pago',
+        'catalogo_celulares',
+        'historial_ventas',
+        'directorio_clientes',
+        'arqueo_cierre',
+        'log_sobrantes',
+        'garantias',
+        'perdidas_accesorios',
+        'soporte_tecnico',
+        'inventario_celulares',
+        'inventario_accesorios',
+        'celulares_externos',
+        'accesorios_externos',
+        'compras',
+        'proveedores',
+        'traslados',
+        'cambio_celulares',
+        'maneos',
+        'trazabilidad_imei',
+        'trazabilidad_kardex',
+        'alerta_equipos',
+        'combos_obsequios',
+    ],
+    'vendedor': [
+        'punto_pago',
+        'catalogo_celulares',
+        'ventas_hoy',
+        'directorio_clientes',
+        'abrir_turno',
+        'arqueo_cierre',
+        'bancos',
+        'log_sobrantes',
+        'garantias',
+        'perdidas_accesorios',
+        'soporte_tecnico',
+        'traslados',
+        'gastos',
+        'vales',
+        'cambio_celulares',
+        'maneos',
+    ],
+    'bodega': [
+        'inventario_accesorios',
+        'inventario_celulares',
+        'traslados',
+        'trazabilidad_kardex',
+    ],
+    'vendedor_bodega': [
+        'bodega_mayorista',
+    ]
+}
+
+
 class User(UserMixin, db.Model):
     __tablename__ = 'users'
     
@@ -233,12 +356,13 @@ class User(UserMixin, db.Model):
     sucursal = db.Column(db.String(100), nullable=False, default='PRINCIPAL')
     branch_id = db.Column(db.Integer, db.ForeignKey('branches.id'), nullable=True, index=True)
     codigo_asesor = db.Column(db.String(50), unique=True, nullable=True, index=True)
+    permisos_json = db.Column(db.Text, nullable=True)
     
     ventas = db.relationship('Sale', foreign_keys='Sale.vendedor_id', backref='vendedor', lazy=True)
     ajustes_stock = db.relationship('StockAdjustment', backref='admin', lazy=True)
     arqueos = db.relationship('ArqueoCaja', foreign_keys='ArqueoCaja.vendedor_id', backref='cajero', lazy=True, overlaps="arqueos_registrados,vendedor")
 
-    def __init__(self, nombre=None, email=None, telefono=None, password_hash=None, rol=None, branch_id=None, codigo_asesor=None, **kwargs):
+    def __init__(self, nombre=None, email=None, telefono=None, password_hash=None, rol=None, branch_id=None, codigo_asesor=None, permisos_json=None, **kwargs):
         if nombre is not None: kwargs['nombre'] = nombre
         if email is not None: kwargs['email'] = email
         if telefono is not None: kwargs['telefono'] = telefono
@@ -246,8 +370,31 @@ class User(UserMixin, db.Model):
         if rol is not None: kwargs['rol'] = rol
         if branch_id is not None: kwargs['branch_id'] = branch_id
         if codigo_asesor is not None: kwargs['codigo_asesor'] = codigo_asesor
+        if permisos_json is not None: kwargs['permisos_json'] = permisos_json
         if 'sucursal' in kwargs: pass
         super(User, self).__init__(**kwargs)
+
+    @property
+    def lista_permisos(self):
+        """Retorna la lista de códigos de permiso activos para este usuario.
+        El Administrador siempre tiene absolutamente todos los permisos."""
+        if self.rol == 'admin':
+            return list(TODOS_CODIGOS_PERMISOS)
+        if self.permisos_json and self.permisos_json.strip():
+            try:
+                import json
+                parsed = json.loads(self.permisos_json)
+                if isinstance(parsed, list):
+                    return [str(x) for x in parsed]
+            except Exception:
+                pass
+        return list(PERMISOS_POR_DEFECTO_ROL.get(self.rol, []))
+
+    def tiene_permiso(self, codigo_permiso):
+        """Verifica si el usuario tiene acceso al módulo/subcategoría indicado."""
+        if self.rol == 'admin':
+            return True
+        return codigo_permiso in self.lista_permisos
 
 class Product(db.Model):
     __tablename__ = 'products'

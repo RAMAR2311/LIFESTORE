@@ -71,8 +71,8 @@ def allowed_file(filename):
 @providers_bp.route('/')
 @login_required
 def list_providers():
-    if current_user.rol == 'coordinador':
-        flash('Tu perfil no tiene acceso a Proveedores.', 'warning')
+    if not current_user.tiene_permiso('proveedores'):
+        flash('Tu perfil no tiene acceso habilitado a Proveedores.', 'warning')
         return redirect(url_for('celulares_bp.inventario'))
     proveedores = Provider.query.order_by(Provider.nombre.asc()).all()
     return render_template('providers/list.html', proveedores=proveedores)
@@ -136,8 +136,8 @@ def create_provider_api():
 @providers_bp.route('/<int:id>')
 @login_required
 def detail(id):
-    if current_user.rol == 'coordinador':
-        flash('Tu perfil no tiene acceso a Proveedores.', 'warning')
+    if not current_user.tiene_permiso('proveedores'):
+        flash('Tu perfil no tiene acceso habilitado a Proveedores.', 'warning')
         return redirect(url_for('celulares_bp.inventario'))
     proveedor = Provider.query.get_or_404(id)
     # The models use @property to calculate totals automatically.

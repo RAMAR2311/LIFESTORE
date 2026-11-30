@@ -1825,233 +1825,267 @@
                         <span class="ms-auto sidebar-ai-pill">IA</span>
                     </a>
 
-                {% elif current_user.rol == 'coordinador' %}
-                    <!-- SECCIÓN: VENTAS (COORDINADOR) -->
-                    <div class="sidebar-section-label">Ventas</div>
-                    <button class="sidebar-accordion-btn" type="button" data-bs-toggle="collapse" data-bs-target="#groupCajaCoord" aria-expanded="true">
-                        <span class="d-flex align-items-center"><div class="sidebar-icon-box icon-box-ventas"><i class="fa-solid fa-cash-register"></i></div> Ventas</span>
+                {% else %}
+                    {% set p_list = current_user.lista_permisos %}
+                    {% set show_ventas = ('punto_pago' in p_list) or ('catalogo_celulares' in p_list) or ('historial_ventas' in p_list) or ('ventas_hoy' in p_list) or ('directorio_clientes' in p_list) or ('abrir_turno' in p_list) or ('arqueo_cierre' in p_list) or ('auditoria_turnos' in p_list) or ('log_sobrantes' in p_list) or ('garantias' in p_list) or ('perdidas_accesorios' in p_list) or ('soporte_tecnico' in p_list) %}
+                    {% set show_inventario = ('inventario_celulares' in p_list) or ('inventario_accesorios' in p_list) or ('celulares_externos' in p_list) or ('accesorios_externos' in p_list) or ('retomas' in p_list) or ('compras' in p_list) or ('proveedores' in p_list) or ('traslados' in p_list) or ('cambio_celulares' in p_list) or ('maneos' in p_list) or ('trazabilidad_imei' in p_list) or ('trazabilidad_kardex' in p_list) or ('alerta_equipos' in p_list) or ('combos_obsequios' in p_list) %}
+                    {% set show_admin_fin = ('sucursales' in p_list) or ('asesores' in p_list) or ('nomina' in p_list) or ('rendimiento_asesores' in p_list) or ('vales' in p_list) or ('gastos' in p_list) or ('aprobaciones' in p_list) or ('auditoria' in p_list) %}
+
+                    {% if 'dashboard_admin' in p_list %}
+                    <div class="sidebar-section-label">General</div>
+                    <a class="sidebar-link" href="/admin/dashboard">
+                        <div class="sidebar-icon-box icon-box-general"><i class="fa-solid fa-chart-pie"></i></div>
+                        <span>Dashboard Principal</span>
+                    </a>
+                    {% endif %}
+
+                    {% if show_ventas %}
+                    <div class="sidebar-section-label">Módulo 1 · Ventas &amp; Caja</div>
+                    <button class="sidebar-accordion-btn" type="button" data-bs-toggle="collapse" data-bs-target="#groupCajaPerfil" aria-expanded="true">
+                        <span class="d-flex align-items-center"><div class="sidebar-icon-box icon-box-ventas"><i class="fa-solid fa-cash-register"></i></div> Ventas &amp; Caja</span>
                         <i class="fa-solid fa-chevron-down chevron-arrow"></i>
                     </button>
-                    <div class="collapse show" id="groupCajaCoord">
+                    <div class="collapse show" id="groupCajaPerfil">
                         <div class="sidebar-submenu">
+                            {% if 'punto_pago' in p_list %}
+                            <a class="sidebar-sublink" href="/sales/caja_visual">
+                                <i class="fa-solid fa-store me-2" style="width: 16px;"></i> Punto de Pago
+                            </a>
+                            {% endif %}
+                            {% if 'catalogo_celulares' in p_list %}
                             <a class="sidebar-sublink" href="/sales/catalogo">
                                 <i class="fa-solid fa-book-open me-2" style="width: 16px;"></i> Catálogo Celulares
                             </a>
+                            {% endif %}
+                            {% if 'historial_ventas' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('celulares_bp.historial_ventas') }}">
+                                <i class="fa-solid fa-clock-rotate-left me-2" style="width: 16px;"></i> Historial de Ventas
+                            </a>
+                            {% endif %}
+                            {% if 'ventas_hoy' in p_list %}
+                            <a class="sidebar-sublink" href="/sales/ventas_hoy">
+                                <i class="fa-solid fa-list-check me-2" style="width: 16px;"></i> Ventas del Día
+                            </a>
+                            {% endif %}
+                            {% if 'directorio_clientes' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('celulares_bp.clientes') }}">
+                                <i class="fa-solid fa-address-book me-2" style="width: 16px;"></i> Directorio Clientes
+                            </a>
+                            {% endif %}
+                            {% if 'abrir_turno' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('arqueo_bp.abrir_turno') }}">
+                                <i class="fa-solid fa-key me-2" style="width: 16px;"></i> Abrir Turno Caja
+                            </a>
+                            {% endif %}
+                            {% if 'arqueo_cierre' in p_list %}
                             <a class="sidebar-sublink" href="/arqueo/nuevo">
                                 <i class="fa-solid fa-calculator me-2" style="width: 16px;"></i> Arqueo &amp; Cierre
                             </a>
+                            {% endif %}
+                            {% if 'auditoria_turnos' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('arqueo_bp.auditoria_turnos') }}">
+                                <i class="fa-solid fa-clipboard-check me-2" style="width: 16px;"></i> Auditoría Turnos
+                            </a>
+                            {% endif %}
+                            {% if 'log_sobrantes' in p_list %}
                             <a class="sidebar-sublink" href="{{ url_for('arqueo_bp.log_sobrantes') }}">
                                 <i class="fa-solid fa-scale-unbalanced-flip me-2" style="width: 16px;"></i> Log de Sobrantes
                             </a>
-                        </div>
-                    </div>
-
-                    <!-- SECCIÓN: COMPRAS & POSTVENTA (COORDINADOR) -->
-                    <div class="sidebar-section-label">Compras &amp; Clientes</div>
-                    <button class="sidebar-accordion-btn" type="button" data-bs-toggle="collapse" data-bs-target="#groupOperacionesCoord" aria-expanded="true">
-                        <span class="d-flex align-items-center"><div class="sidebar-icon-box icon-box-compras"><i class="fa-solid fa-cart-flatbed"></i></div> Compras</span>
-                        <i class="fa-solid fa-chevron-down chevron-arrow"></i>
-                    </button>
-                    <div class="collapse show" id="groupOperacionesCoord">
-                        <div class="sidebar-submenu">
+                            {% endif %}
+                            {% if 'garantias' in p_list %}
                             <a class="sidebar-sublink" href="{{ url_for('warranties_bp.index') }}">
                                 <i class="fa-solid fa-shield-halved me-2" style="width: 16px;"></i> Garantías Clientes
                             </a>
+                            {% endif %}
+                            {% if 'perdidas_accesorios' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('losses_bp.index') }}">
+                                <i class="fa-solid fa-heart-crack me-2 text-danger" style="width: 16px;"></i> Pérdidas Accesorios
+                            </a>
+                            {% endif %}
+                            {% if 'soporte_tecnico' in p_list %}
                             <a class="sidebar-sublink d-flex justify-content-between align-items-center" href="{{ url_for('support_bp.index') }}">
                                 <span><i class="fa-solid fa-screwdriver-wrench me-2" style="width: 16px;"></i> Soporte Técnico</span>
                                 {% if pending_support_count > 0 %}
                                     <span class="badge bg-warning text-dark rounded-pill">{{ pending_support_count }}</span>
                                 {% endif %}
                             </a>
-                            <a class="sidebar-sublink" href="{{ url_for('celulares_bp.clientes') }}">
-                                <i class="fa-solid fa-address-book me-2" style="width: 16px;"></i> Directorio Clientes
-                            </a>
-                            <a class="sidebar-sublink" href="{{ url_for('celulares_bp.historial_ventas') }}">
-                                <i class="fa-solid fa-clock-rotate-left me-2" style="width: 16px;"></i> Historial de Ventas
-                            </a>
+                            {% endif %}
                         </div>
                     </div>
+                    {% endif %}
 
-                    <!-- SECCIÓN: ADMINISTRATIVO (COORDINADOR) -->
-                    <div class="sidebar-section-label">Administrativo</div>
-                    <button class="sidebar-accordion-btn" type="button" data-bs-toggle="collapse" data-bs-target="#groupAdminCoord" aria-expanded="true">
-                        <span class="d-flex align-items-center"><div class="sidebar-icon-box icon-box-admin"><i class="fa-solid fa-boxes-stacked"></i></div> Administrativo</span>
+                    {% if show_inventario %}
+                    <div class="sidebar-section-label">Módulo 2 · Inventario &amp; Compras</div>
+                    <button class="sidebar-accordion-btn" type="button" data-bs-toggle="collapse" data-bs-target="#groupInventarioPerfil" aria-expanded="true">
+                        <span class="d-flex align-items-center"><div class="sidebar-icon-box icon-box-compras"><i class="fa-solid fa-boxes-stacked"></i></div> Inventario &amp; Compras</span>
                         <i class="fa-solid fa-chevron-down chevron-arrow"></i>
                     </button>
-                    <div class="collapse show" id="groupAdminCoord">
+                    <div class="collapse show" id="groupInventarioPerfil">
                         <div class="sidebar-submenu">
+                            {% if 'inventario_celulares' in p_list %}
                             <a class="sidebar-sublink" href="{{ url_for('celulares_bp.inventario') }}">
                                 <i class="fa-solid fa-mobile-screen-button me-2" style="width: 16px;"></i> Inventario Celulares
                             </a>
+                            {% endif %}
+                            {% if 'inventario_accesorios' in p_list %}
                             <a class="sidebar-sublink" href="/inventory">
                                 <i class="fa-solid fa-box-open me-2" style="width: 16px;"></i> Inventario Accesorios
                             </a>
+                            {% endif %}
+                            {% if 'celulares_externos' in p_list %}
                             <a class="sidebar-sublink" href="{{ url_for('externos_bp.inventario') }}">
                                 <i class="fa-solid fa-truck-ramp-box me-2" style="width: 16px;"></i> Celulares Externos
                             </a>
+                            {% endif %}
+                            {% if 'accesorios_externos' in p_list %}
                             <a class="sidebar-sublink" href="{{ url_for('externos_bp.inventario_accesorios') }}">
                                 <i class="fa-solid fa-headphones-simple me-2" style="width: 16px;"></i> Accesorios Externos
                             </a>
-                            <a class="sidebar-sublink" href="{{ url_for('celulares_bp.trazabilidad') }}">
-                                <i class="fa-solid fa-timeline me-2" style="width: 16px;"></i> Trazabilidad IMEI
+                            {% endif %}
+                            {% if 'retomas' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('retomas_bp.cuarentena') }}">
+                                <i class="fa-solid fa-recycle me-2" style="width: 16px;"></i> Retomas
                             </a>
-                            <a class="sidebar-sublink d-flex justify-content-between align-items-center" href="{{ url_for('celulares_bp.alertas_estancados') }}">
-                                <span><i class="fa-solid fa-triangle-exclamation me-2 text-warning" style="width: 16px;"></i> Alertas de Equipos</span>
-                                {% if equipos_estancados_count and equipos_estancados_count > 0 %}
-                                    <span class="badge bg-danger rounded-pill">{{ equipos_estancados_count }}</span>
-                                {% endif %}
+                            {% endif %}
+                            {% if 'compras' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('purchases_bp.index') }}">
+                                <i class="fa-solid fa-file-circle-plus me-2" style="width: 16px;"></i> Compras (Ingresos)
                             </a>
+                            {% endif %}
+                            {% if 'proveedores' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('providers_bp.list_providers') }}">
+                                <i class="fa-solid fa-truck-fast me-2" style="width: 16px;"></i> Directorio Proveedores
+                            </a>
+                            {% endif %}
+                            {% if 'traslados' in p_list %}
                             <a class="sidebar-sublink d-flex justify-content-between align-items-center" href="{{ url_for('transfers_bp.index') }}">
                                 <span><i class="fa-solid fa-truck-moving me-2" style="width: 16px;"></i> Traslados de Stock</span>
                                 {% if pending_transfers_count > 0 %}
                                     <span class="badge bg-danger rounded-pill">{{ pending_transfers_count }}</span>
                                 {% endif %}
                             </a>
-                            <a class="sidebar-sublink" href="{{ url_for('transfers_bp.trazabilidad') }}">
-                                <i class="fa-solid fa-timeline me-2" style="width: 16px;"></i> Trazabilidad / Kardex
-                            </a>
+                            {% endif %}
+                            {% if 'cambio_celulares' in p_list %}
                             <a class="sidebar-sublink d-flex justify-content-between align-items-center" href="{{ url_for('exchanges_bp.index') }}">
-                                <span><i class="fa-solid fa-arrow-right-arrow-left me-2" style="width: 16px;"></i> Cambios Celulares</span>
+                                <span><i class="fa-solid fa-arrow-right-arrow-left me-2" style="width: 16px;"></i> Cambio Celulares</span>
                                 {% if pending_exchanges_count > 0 %}
                                     <span class="badge bg-warning text-dark rounded-pill">{{ pending_exchanges_count }}</span>
                                 {% endif %}
                             </a>
+                            {% endif %}
+                            {% if 'maneos' in p_list %}
                             <a class="sidebar-sublink" href="/admin/maneos">
                                 <i class="fa-solid fa-handshake me-2" style="width: 16px;"></i> Maneos
                             </a>
+                            {% endif %}
+                            {% if 'trazabilidad_imei' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('celulares_bp.trazabilidad') }}">
+                                <i class="fa-solid fa-timeline me-2" style="width: 16px;"></i> Trazabilidad IMEI
+                            </a>
+                            {% endif %}
+                            {% if 'trazabilidad_kardex' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('transfers_bp.trazabilidad') }}">
+                                <i class="fa-solid fa-timeline me-2" style="width: 16px;"></i> Trazabilidad Kardex
+                            </a>
+                            {% endif %}
+                            {% if 'alerta_equipos' in p_list %}
+                            <a class="sidebar-sublink d-flex justify-content-between align-items-center" href="{{ url_for('celulares_bp.alertas_estancados') }}">
+                                <span><i class="fa-solid fa-triangle-exclamation me-2 text-warning" style="width: 16px;"></i> Alerta Equipos</span>
+                                {% if equipos_estancados_count and equipos_estancados_count > 0 %}
+                                    <span class="badge bg-danger rounded-pill">{{ equipos_estancados_count }}</span>
+                                {% endif %}
+                            </a>
+                            {% endif %}
+                            {% if 'perdidas_accesorios' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('losses_bp.index') }}">
+                                <i class="fa-solid fa-heart-crack me-2 text-danger" style="width: 16px;"></i> Pérdidas / Mermas Accesorios
+                            </a>
+                            {% endif %}
+                            {% if 'combos_obsequios' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('admin_bp.gift_combos') }}">
+                                <i class="fa-solid fa-gifts me-2 text-warning" style="width: 16px;"></i> Combos Obsequios
+                            </a>
+                            {% endif %}
                         </div>
                     </div>
+                    {% endif %}
 
-                {% elif current_user.rol == 'vendedor' %}
-                    <!-- SECCIÓN: CAJERO / VENDEDOR -->
-                    <div class="sidebar-section-label">Punto de Venta</div>
-                    <a class="sidebar-link" href="/sales/caja_visual">
-                        <div class="sidebar-icon-box icon-box-ventas"><i class="fa-solid fa-store"></i></div>
-                        <span>Punto de Pago</span>
-                    </a>
-                    <a class="sidebar-link" href="/sales/catalogo">
-                        <div class="sidebar-icon-box icon-box-ventas"><i class="fa-solid fa-book-open"></i></div>
-                        <span>Catálogo Celulares</span>
-                    </a>
-                    <a class="sidebar-link" href="/sales/ventas_hoy">
-                        <div class="sidebar-icon-box icon-box-ventas"><i class="fa-solid fa-list-check"></i></div>
-                        <span>Ventas del Día</span>
-                    </a>
-                    <a class="sidebar-link" href="{{ url_for('celulares_bp.clientes') }}">
-                        <div class="sidebar-icon-box icon-box-ventas"><i class="fa-solid fa-address-book"></i></div>
-                        <span>Directorio Clientes</span>
-                    </a>
+                    {% if show_admin_fin %}
+                    <div class="sidebar-section-label">Módulo 3 · Administración &amp; Equipo</div>
+                    <button class="sidebar-accordion-btn" type="button" data-bs-toggle="collapse" data-bs-target="#groupAdminPerfil" aria-expanded="false">
+                        <span class="d-flex align-items-center"><div class="sidebar-icon-box icon-box-admin"><i class="fa-solid fa-users-gear"></i></div> Administración &amp; Equipo</span>
+                        <i class="fa-solid fa-chevron-down chevron-arrow"></i>
+                    </button>
+                    <div class="collapse show" id="groupAdminPerfil">
+                        <div class="sidebar-submenu">
+                            {% if 'sucursales' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('admin_bp.sucursales') }}">
+                                <i class="fa-solid fa-code-branch me-2" style="width: 16px;"></i> Sucursales &amp; Bodegas
+                            </a>
+                            {% endif %}
+                            {% if 'asesores' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('admin_bp.asesores') }}">
+                                <i class="fa-solid fa-user-tie me-2" style="width: 16px;"></i> Asesores de Venta
+                            </a>
+                            {% endif %}
+                            {% if 'nomina' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('admin_bp.nomina') }}">
+                                <i class="fa-solid fa-money-check-dollar me-2 text-success" style="width: 16px;"></i> Nómina Asesores
+                            </a>
+                            {% endif %}
+                            {% if 'rendimiento_asesores' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('admin_bp.ventas_vendedores') }}">
+                                <i class="fa-solid fa-chart-line me-2" style="width: 16px;"></i> Rendimiento Asesores
+                            </a>
+                            {% endif %}
+                            {% if 'vales' in p_list %}
+                            <a class="sidebar-sublink d-flex justify-content-between align-items-center" href="{{ url_for('vales_bp.index') }}">
+                                <span><i class="fa-solid fa-hand-holding-dollar me-2" style="width: 16px;"></i> Vales</span>
+                                {% if pending_vales_count > 0 %}
+                                    <span class="badge bg-warning text-dark rounded-pill">{{ pending_vales_count }}</span>
+                                {% endif %}
+                            </a>
+                            {% endif %}
+                            {% if 'gastos' in p_list %}
+                            <a class="sidebar-sublink" href="/gastos">
+                                <i class="fa-solid fa-money-bill-transfer me-2" style="width: 16px;"></i> Control de Gastos
+                            </a>
+                            {% endif %}
+                            {% if 'aprobaciones' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('admin_bp.aprobaciones') }}">
+                                <i class="fa-solid fa-tags me-2" style="width: 16px;"></i> Aprobaciones Especiales
+                            </a>
+                            {% endif %}
+                            {% if 'auditoria' in p_list %}
+                            <a class="sidebar-sublink" href="{{ url_for('admin_bp.auditoria') }}">
+                                <i class="fa-solid fa-fingerprint me-2 text-primary" style="width: 16px;"></i> Bitácora de Auditoría
+                            </a>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endif %}
 
-                    <div class="sidebar-section-label">Gestión de Turno</div>
-                    <a class="sidebar-link" href="{{ url_for('arqueo_bp.abrir_turno') }}">
-                        <div class="sidebar-icon-box icon-box-admin"><i class="fa-solid fa-key"></i></div>
-                        <span>Abrir Turno Caja</span>
-                    </a>
-                    <a class="sidebar-link" href="/arqueo/nuevo">
-                        <div class="sidebar-icon-box icon-box-admin"><i class="fa-solid fa-calculator"></i></div>
-                        <span>Arqueo &amp; Cierre</span>
-                    </a>
+                    {% if 'bancos' in p_list %}
+                    <div class="sidebar-section-label">Finanzas</div>
                     <a class="sidebar-link" href="{{ url_for('bancos_bp.index') }}">
                         <div class="sidebar-icon-box icon-box-finanzas"><i class="fa-solid fa-building-columns"></i></div>
                         <span>Bancos &amp; Métodos Pago</span>
                     </a>
-                    <a class="sidebar-link" href="{{ url_for('arqueo_bp.log_sobrantes') }}">
-                        <div class="sidebar-icon-box icon-box-admin"><i class="fa-solid fa-scale-unbalanced-flip"></i></div>
-                        <span>Log de Sobrantes</span>
-                    </a>
-                    <a class="sidebar-link" href="{{ url_for('warranties_bp.index') }}">
-                        <div class="sidebar-icon-box icon-box-compras"><i class="fa-solid fa-shield-halved"></i></div>
-                        <span>Garantías</span>
-                    </a>
-                    <a class="sidebar-link" href="{{ url_for('losses_bp.index') }}">
-                        <div class="sidebar-icon-box icon-box-compras"><i class="fa-solid fa-heart-crack text-danger"></i></div>
-                        <span>Pérdidas Accesorios</span>
-                    </a>
-                    <a class="sidebar-link d-flex justify-content-between align-items-center" href="{{ url_for('support_bp.index') }}">
-                        <span class="d-flex align-items-center"><div class="sidebar-icon-box icon-box-admin"><i class="fa-solid fa-screwdriver-wrench"></i></div> Soporte Técnico</span>
-                        {% if pending_support_count > 0 %}
-                            <span class="badge bg-warning text-dark rounded-pill">{{ pending_support_count }}</span>
-                        {% endif %}
-                    </a>
-                    <a class="sidebar-link d-flex justify-content-between align-items-center" href="{{ url_for('transfers_bp.index') }}">
-                        <span class="d-flex align-items-center"><div class="sidebar-icon-box icon-box-admin"><i class="fa-solid fa-truck-moving"></i></div> Traslados</span>
-                        {% if pending_transfers_count > 0 %}
-                            <span class="badge bg-danger rounded-pill">{{ pending_transfers_count }}</span>
-                        {% endif %}
-                    </a>
-                    <a class="sidebar-link" href="/gastos">
-                        <div class="sidebar-icon-box icon-box-finanzas"><i class="fa-solid fa-money-bill-transfer"></i></div>
-                        <span>Gastos</span>
-                    </a>
-                    <a class="sidebar-link d-flex justify-content-between align-items-center" href="{{ url_for('vales_bp.index') }}">
-                        <span class="d-flex align-items-center"><div class="sidebar-icon-box icon-box-finanzas"><i class="fa-solid fa-hand-holding-dollar"></i></div> Vales</span>
-                        {% if pending_vales_count > 0 %}
-                            <span class="badge bg-warning text-dark rounded-pill">{{ pending_vales_count }}</span>
-                        {% endif %}
-                    </a>
-                    <a class="sidebar-link d-flex justify-content-between align-items-center" href="{{ url_for('exchanges_bp.index') }}">
-                        <span class="d-flex align-items-center"><div class="sidebar-icon-box icon-box-admin"><i class="fa-solid fa-arrow-right-arrow-left"></i></div> Cambios Celulares</span>
-                        {% if pending_exchanges_count > 0 %}
-                            <span class="badge bg-warning text-dark rounded-pill">{{ pending_exchanges_count }}</span>
-                        {% endif %}
-                    </a>
-                    <a class="sidebar-link" href="/admin/maneos">
-                        <div class="sidebar-icon-box icon-box-admin"><i class="fa-solid fa-handshake"></i></div>
-                        <span>Maneos</span>
-                    </a>
+                    {% endif %}
 
-                {% elif current_user.rol == 'bodega' %}
-                    <!-- SECCIÓN: BODEGA (LOGÍSTICA & TRASLADOS) -->
-                    <div class="sidebar-section-label">Gestión de Inventario</div>
-                    <a class="sidebar-link" href="{{ url_for('inventory_bp.index') }}">
-                        <div class="sidebar-icon-box icon-box-admin"><i class="fa-solid fa-boxes-stacked"></i></div>
-                        <span>Inventario General</span>
-                    </a>
-                    <a class="sidebar-link" href="{{ url_for('celulares_bp.inventario') }}">
-                        <div class="sidebar-icon-box icon-box-admin"><i class="fa-solid fa-mobile-screen"></i></div>
-                        <span>Inventario Celulares</span>
-                    </a>
-
-                    <div class="sidebar-section-label">Logística y Despachos</div>
-                    <a class="sidebar-link d-flex justify-content-between align-items-center" href="{{ url_for('transfers_bp.index') }}">
-                        <span class="d-flex align-items-center"><div class="sidebar-icon-box icon-box-ventas"><i class="fa-solid fa-truck-moving"></i></div> Traslados</span>
-                        {% if pending_transfers_count > 0 %}
-                            <span class="badge bg-danger rounded-pill">{{ pending_transfers_count }}</span>
-                        {% endif %}
-                    </a>
-                    <a class="sidebar-link" href="{{ url_for('transfers_bp.nuevo') }}">
-                        <div class="sidebar-icon-box icon-box-ventas"><i class="fa-solid fa-plus"></i></div>
-                        <span>Crear Traslado</span>
-                    </a>
-                    <a class="sidebar-link" href="{{ url_for('transfers_bp.trazabilidad') }}">
-                        <div class="sidebar-icon-box icon-box-compras"><i class="fa-solid fa-timeline"></i></div>
-                        <span>Bitácora Trazabilidad</span>
-                    </a>
-                    <a class="sidebar-link" href="{{ url_for('inventory_bp.historial_ajustes') }}">
-                        <div class="sidebar-icon-box icon-box-finanzas"><i class="fa-solid fa-receipt"></i></div>
-                        <span>Kardex / Ajustes</span>
-                    </a>
-
-                {% elif current_user.rol == 'vendedor_bodega' %}
-                    <!-- SECCIÓN: VENDEDOR BODEGA -->
+                    {% if 'bodega_mayorista' in p_list %}
                     <div class="sidebar-section-label">Operación Bodega</div>
                     <a class="sidebar-link" href="{{ url_for('bodega_bp.dashboard') }}">
                         <div class="sidebar-icon-box icon-box-admin"><i class="fa-solid fa-house-chimney"></i></div>
-                        <span>Mi Panel</span>
+                        <span>Panel Bodega</span>
                     </a>
                     <a class="sidebar-link" href="{{ url_for('bodega_bp.caja_rapida') }}">
                         <div class="sidebar-icon-box icon-box-ventas"><i class="fa-solid fa-store"></i></div>
                         <span>Caja Rápida (POS)</span>
                     </a>
-
-                    <div class="sidebar-section-label">Clientes &amp; Facturación</div>
                     <a class="sidebar-link" href="{{ url_for('bodega_bp.clientes') }}">
                         <div class="sidebar-icon-box icon-box-compras"><i class="fa-solid fa-address-book"></i></div>
-                        <span>Mis Clientes</span>
-                    </a>
-                    <a class="sidebar-link" href="{{ url_for('bodega_bp.nuevo_cliente') }}">
-                        <div class="sidebar-icon-box icon-box-compras"><i class="fa-solid fa-user-plus"></i></div>
-                        <span>Crear Cliente</span>
+                        <span>Clientes Bodega</span>
                     </a>
                     <a class="sidebar-link" href="{{ url_for('bodega_bp.nueva_factura') }}">
                         <div class="sidebar-icon-box icon-box-finanzas"><i class="fa-solid fa-file-invoice"></i></div>
@@ -2061,6 +2095,18 @@
                         <div class="sidebar-icon-box icon-box-finanzas"><i class="fa-solid fa-money-bill-transfer"></i></div>
                         <span>Registrar Abono</span>
                     </a>
+                    {% endif %}
+
+                    {% if 'zenic_ia' in p_list %}
+                    <div class="sidebar-section-label">Inteligencia Artificial</div>
+                    <a class="sidebar-link sidebar-ai-card" href="/zenic">
+                        <div class="sidebar-icon-box icon-box-ai">
+                            <i class="fa-solid fa-robot"></i>
+                        </div>
+                        <span class="fw-bold">ZENIC Asistente</span>
+                        <span class="ms-auto sidebar-ai-pill">IA</span>
+                    </a>
+                    {% endif %}
                 {% endif %}
             </div>
             

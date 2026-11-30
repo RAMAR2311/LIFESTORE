@@ -19,8 +19,8 @@ def obtener_turno_sucursal(branch_id):
 @sales_bp.route('/nueva', methods=['GET', 'POST'])
 @login_required # Importante: Te bloqueará el acceso si no hay current_user logeado (Flask-Login)
 def procesar_venta():
-    if current_user.rol == 'coordinador':
-        flash('Tu perfil de Coordinador no tiene acceso al Punto de Pago.', 'warning')
+    if not current_user.tiene_permiso('punto_pago'):
+        flash('Tu perfil no tiene permiso habilitado para acceder al Punto de Pago.', 'warning')
         return redirect(url_for('celulares_bp.inventario'))
 
     if request.method == 'GET':
@@ -796,11 +796,11 @@ def imprimir_factura(sale_id):
     venta = Sale.query.get_or_404(sale_id)
     return render_template('sales/factura_impresion.html', venta=venta)
 
-# Endpoint Historial de Ventas (Administradores y Coordinadores)
+# Endpoint Historial de Ventas (Administradores, Coordinadores y perfiles con permiso historial_ventas)
 @sales_bp.route('/historial', methods=['GET'])
 @login_required
 def historial():
-    if current_user.rol not in ['admin', 'coordinador']:
+    if not current_user.tiene_permiso('historial_ventas'):
         abort(403)
     # Calcular el valor exacto de 'HOY' en Bogotá
     page = request.args.get('page', 1, type=int)
@@ -1525,8 +1525,8 @@ def catalogo():
 @sales_bp.route('/caja_visual', methods=['GET'])
 @login_required
 def caja_visual():
-    if current_user.rol == 'coordinador':
-        flash('Tu perfil de Coordinador no tiene acceso al Punto de Pago.', 'warning')
+    if not current_user.tiene_permiso('punto_pago'):
+        flash('Tu perfil no tiene permiso habilitado para acceder al Punto de Pago.', 'warning')
         return redirect(url_for('celulares_bp.inventario'))
 
     from models import obtener_hora_bogota

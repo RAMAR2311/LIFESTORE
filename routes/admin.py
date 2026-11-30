@@ -90,6 +90,8 @@ def api_siguiente_codigo_sede():
 @login_required
 @admin_required
 def vendedores():
+    import json
+    from models import CATALOGO_PERMISOS_SISTEMA, PERMISOS_POR_DEFECTO_ROL, TODOS_CODIGOS_PERMISOS
     if request.method == 'POST':
         nombre = request.form.get('nombre')
         email = request.form.get('email')
@@ -98,7 +100,16 @@ def vendedores():
         rol = request.form.get('rol', 'vendedor')
         branch_id = request.form.get('branch_id', type=int)
         codigo_asesor = request.form.get('codigo_asesor', '').strip().upper()
-        
+        permisos_seleccionados = [p for p in request.form.getlist('permisos') if p in TODOS_CODIGOS_PERMISOS]
+
+        # Para el rol admin siempre tiene todos los permisos; para los demás roles guarda los seleccionados o los del rol
+        if rol == 'admin':
+            permisos_json_val = None
+        else:
+            if not permisos_seleccionados and request.form.get('permisos_custom_enviado') != '1':
+                permisos_seleccionados = list(PERMISOS_POR_DEFECTO_ROL.get(rol, []))
+            permisos_json_val = json.dumps(permisos_seleccionados)
+
         # Validar obligatoriedad de branch_id para roles operativos (vendedor / bodega)
         if rol in ['vendedor', 'bodega'] and not branch_id:
             flash("La Sucursal asignada es obligatoria para usuarios con rol de Vendedor o Bodega.", "danger")
@@ -124,11 +135,12 @@ def vendedores():
                     rol=rol,
                     sucursal=sucursal_nombre,
                     branch_id=branch_id,
-                    codigo_asesor=codigo_asesor or None
+                    codigo_asesor=codigo_asesor or None,
+                    permisos_json=permisos_json_val
                 )
                 db.session.add(nuevo_usuario)
                 db.session.commit()
-                flash(f"¡Usuario '{nombre}' registrado con rol '{rol}' exitosamente!", "success")
+                flash(f"¡Usuario '{nombre}' registrado con rol '{rol}' y permisos configurados exitosamente!", "success")
             except Exception as e:
                 db.session.rollback()
                 flash('Ocurrió un error en la base de datos al intentar registrar al usuario.', 'danger')
@@ -139,7 +151,13 @@ def vendedores():
     # Mostramos todos los usuarios que no son eliminados
     lista_vendedores = User.query.filter(User.rol != 'eliminado').order_by(User.nombre).all()
     todas_sucursales = Branch.query.filter_by(activa=True).order_by(Branch.nombre).all()
-    return render_template('admin/vendedores.html', vendedores=lista_vendedores, sucursales=todas_sucursales)
+    return render_template(
+        'admin/vendedores.html',
+        vendedores=lista_vendedores,
+        sucursales=todas_sucursales,
+        catalogo_permisos=CATALOGO_PERMISOS_SISTEMA,
+        permisos_por_defecto_rol=PERMISOS_POR_DEFECTO_ROL
+    )
 
 @admin_bp.route('/vendedores/<int:id>/eliminar', methods=['POST'])
 @login_required
@@ -225,13 +243,59 @@ def editar_vendedor(id):
 
         if password and password.strip():
             usuario.password_hash = generate_password_hash(password)
-            
+
+        if request.form.get('permisos_custom_enviado') == '1':
+            import json
+            from models import TODOS_CODIGOS_PERMISOS
+            if usuario.rol == 'admin':
+                usuario.permisos_json = None
+            else:
+                permisos_edit = [p for p in request.form.getlist('permisos') if p in TODOS_CODIGOS_PERMISOS]
+                usuario.permisos_json = json.dumps(permisos_edit)
+
         db.session.commit()
         flash(f"¡Usuario '{usuario.nombre}' actualizado exitosamente!", "success")
     except Exception as e:
         db.session.rollback()
         flash("Ocurrió un error al intentar actualizar el usuario.", "danger")
         
+    return redirect(url_for('admin_bp.vendedores'))
+
+
+@admin_bp.route('/vendedores/<int:id>/permisos', methods=['POST'])
+@login_required
+@admin_required
+def actualizar_permisos_vendedor(id):
+    """Actualiza de forma granular los permisos de módulos y subcategorías de un usuario (excepto admin, que siempre tiene todos)."""
+    import json
+    from models import TODOS_CODIGOS_PERMISOS, PERMISOS_POR_DEFECTO_ROL
+    usuario = User.query.get_or_404(id)
+    if usuario.rol == 'admin':
+        flash("El perfil Administrador siempre cuenta con todos los permisos del sistema.", "info")
+        return redirect(url_for('admin_bp.vendedores'))
+
+    try:
+        if request.form.get('restaurar_defecto') == '1':
+            usuario.permisos_json = json.dumps(list(PERMISOS_POR_DEFECTO_ROL.get(usuario.rol, [])))
+            msg_perm = f"Permisos de '{usuario.nombre}' restaurados a los valores por defecto del rol '{usuario.rol}'."
+        else:
+            permisos_sel = [p for p in request.form.getlist('permisos') if p in TODOS_CODIGOS_PERMISOS]
+            usuario.permisos_json = json.dumps(permisos_sel)
+            msg_perm = f"✅ Permisos de '{usuario.nombre}' ({len(permisos_sel)} módulos habilitados) guardados exitosamente."
+
+        AuditLog.registrar(
+            action='ACTUALIZACION_PERMISOS_USUARIO',
+            user_id=current_user.id,
+            motivo=msg_perm,
+            target_id=usuario.id,
+            target_type='USER'
+        )
+        db.session.commit()
+        flash(msg_perm, "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error al actualizar permisos: {str(e)}", "danger")
+
     return redirect(url_for('admin_bp.vendedores'))
 
 from datetime import datetime, timedelta
