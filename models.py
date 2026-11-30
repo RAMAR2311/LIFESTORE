@@ -999,13 +999,28 @@ class Warranty(db.Model):
     fecha_entrega = db.Column(db.DateTime, nullable=True)
     firma_o_soporte_entrega = db.Column(db.String(255), nullable=True)
 
+    # Cambio / Reemplazo de Equipo y Gestión Financiera de Excedente (Upgrade)
+    replacement_product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=True, index=True)
+    cambio_sale_id = db.Column(db.Integer, db.ForeignKey('sales.id'), nullable=True, index=True)
+    excedente_cobrado = db.Column(db.Numeric(12, 2), nullable=True, default=0.00)
+
     # Relaciones
-    sale = db.relationship('Sale', backref=db.backref('warranties', lazy=True))
-    product = db.relationship('Product', backref=db.backref('warranties', lazy=True))
+    sale = db.relationship('Sale', foreign_keys=[sale_id], backref=db.backref('warranties', lazy=True))
+    cambio_sale = db.relationship('Sale', foreign_keys=[cambio_sale_id], backref=db.backref('warranties_cambio', lazy=True))
+    product = db.relationship('Product', foreign_keys=[product_id], backref=db.backref('warranties', lazy=True))
+    replacement_product = db.relationship('Product', foreign_keys=[replacement_product_id], backref=db.backref('warranties_reemplazo', lazy=True))
     variant = db.relationship('ProductVariant', backref=db.backref('warranties', lazy=True))
     recibido_por = db.relationship('User', foreign_keys=[recibido_por_id], backref=db.backref('garantias_recibidas', lazy=True))
     entregado_por = db.relationship('User', foreign_keys=[entregado_por_id], backref=db.backref('garantias_entregadas', lazy=True))
     asesor = db.relationship('Asesor', foreign_keys=[asesor_id], backref=db.backref('garantias_atendidas', lazy=True))
+
+    @property
+    def status(self):
+        return self.resolution
+
+    @status.setter
+    def status(self, val):
+        self.resolution = val
 
     @property
     def es_celular(self):

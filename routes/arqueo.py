@@ -509,7 +509,7 @@ def nuevo():
         Sale.tipo_venta.in_(['general', 'celulares']),
         Sale.branch_id == arqueo_branch_id
     )
-    if current_user.rol == 'vendedor':
+    if current_user.rol == 'vendedor' and not arqueo_branch_id:
         ventas_query = ventas_query.filter(Sale.vendedor_id == current_user.id)
 
     ventas_del_dia = ventas_query.order_by(Sale.fecha_venta.asc()).all()

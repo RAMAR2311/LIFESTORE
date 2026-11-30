@@ -1,6 +1,11 @@
 from flask import Blueprint, render_template, request, jsonify, redirect, url_for, flash, session
 from flask_login import login_required, current_user
-from models import db, Sale, SaleDetail, Warranty, Product, SaleClient, Branch
+from models import (
+    db, Sale, SaleDetail, SalePayment, Warranty, Product, SaleClient, Branch,
+    BranchStock, StockAdjustment, AuditLog, TechnicalService, ArqueoCaja, obtener_hora_bogota
+)
+from decorators import admin_required
+from decimal import Decimal
 
 warranties_bp = Blueprint('warranties_bp', __name__)
 
@@ -29,6 +34,27 @@ def index():
     asesores_disponibles = Asesor.query.filter_by(activo=True).order_by(Asesor.nombre.asc()).all()
     sucursales_activas = Branch.query.filter_by(activa=True).order_by(Branch.tipo.desc(), Branch.nombre.asc()).all()
     accesorios_disponibles = Product.query.filter(Product.tipo_inventario != 'celulares').order_by(Product.nombre.asc()).all()
+
+    # Celulares disponibles en inventario para Entrega de Equipo de Cambio (Reemplazo / Upgrade)
+    celulares_disponibles = Product.query.filter(
+        Product.tipo_inventario == 'celulares',
+        Product.cantidad_stock > 0
+    ).order_by(Product.nombre.asc()).all()
+
+    cel_ids = [c.id for c in celulares_disponibles]
+    sede_celular_map = {}
+    if cel_ids:
+        bs_cels = BranchStock.query.filter(
+            BranchStock.product_id.in_(cel_ids),
+            BranchStock.cantidad > 0
+        ).all()
+        branch_names = {b.id: b.nombre for b in sucursales_activas}
+        for bs in bs_cels:
+            sede_celular_map[bs.product_id] = {
+                'branch_id': bs.branch_id,
+                'branch_nombre': branch_names.get(bs.branch_id, 'Sede Principal')
+            }
+
     warranties = query.order_by(Warranty.created_at.desc()).all()
     return render_template(
         'warranties/index.html',
@@ -36,7 +62,9 @@ def index():
         tecnicos_disponibles=tecnicos_disponibles,
         asesores_disponibles=asesores_disponibles,
         sucursales_activas=sucursales_activas,
-        accesorios_disponibles=accesorios_disponibles
+        accesorios_disponibles=accesorios_disponibles,
+        celulares_disponibles=celulares_disponibles,
+        sede_celular_map=sede_celular_map
     )
 
 @warranties_bp.route('/api/search', methods=['GET'])
@@ -215,15 +243,285 @@ def entregar_garantia(id):
     flash(f'Garantía #{warranty.id} marcada como ENTREGADA a satisfacción del cliente.', 'success')
     return redirect(url_for('warranties_bp.index'))
 
+@warranties_bp.route('/dar-cambio/<int:id>', methods=['POST'])
+@login_required
+@admin_required
+def dar_cambio_garantia(id):
+    """
+    Flujo completo de Garantías Comerciales con Entrega de Equipo de Cambio (Reemplazo)
+    y Gestión Financiera de Excedente (Upgrade) en una sola transacción atómica.
+    """
+    warranty = Warranty.query.get_or_404(id)
+
+    # 1. Validaciones Previas
+    if warranty.replacement_product_id is not None or warranty.resolution == 'Cambio Entregado':
+        flash(f'⚠️ La garantía #{warranty.id} ya tiene un equipo de cambio/reemplazo entregado previamente.', 'warning')
+        return redirect(url_for('warranties_bp.index'))
+
+    replacement_product_id = request.form.get('replacement_product_id', type=int)
+    excedente_raw = request.form.get('excedente', '0')
+    metodo_pago = (request.form.get('metodo_pago') or 'efectivo').strip().lower()
+    if metodo_pago == 'bolt':
+        metodo_pago = 'bold'
+    nota_cambio = (request.form.get('nota_cambio') or '').strip()
+    branch_id_form = request.form.get('branch_id', type=int)
+    asesor_id_form = request.form.get('asesor_id', type=int)
+
+    if not replacement_product_id:
+        flash('Debes seleccionar el equipo celular de reemplazo que se entregará al cliente.', 'danger')
+        return redirect(url_for('warranties_bp.index'))
+
+    excedente_clean = str(excedente_raw or '0').replace('$', '').replace('.', '').replace(',', '').strip()
+    try:
+        excedente = Decimal(excedente_clean or '0')
+    except Exception:
+        excedente = Decimal('0.00')
+
+    if excedente < Decimal('0.00'):
+        flash('El valor del excedente no puede ser negativo.', 'danger')
+        return redirect(url_for('warranties_bp.index'))
+
+    metodos_validos = ['efectivo', 'bancolombia', 'nequi', 'daviplata', 'davivienda', 'bold', 'addi', 'sistecredito', 'transferencia', 'tarjeta_credito']
+    if metodo_pago not in metodos_validos:
+        metodo_pago = 'efectivo'
+
+    try:
+        replacement = Product.query.with_for_update().get(replacement_product_id)
+        if not replacement:
+            flash('El equipo de reemplazo seleccionado no existe en el inventario.', 'danger')
+            return redirect(url_for('warranties_bp.index'))
+
+        if warranty.product_id and replacement.id == warranty.product_id:
+            flash('El equipo de reemplazo no puede ser exactamente el mismo registro de producto que ingresó por garantía.', 'warning')
+            return redirect(url_for('warranties_bp.index'))
+
+        if (replacement.cantidad_stock or 0) <= 0:
+            flash(f"El equipo '{replacement.nombre}' (IMEI: {replacement.imei or replacement.sku}) no tiene stock disponible ({replacement.cantidad_stock}).", 'danger')
+            return redirect(url_for('warranties_bp.index'))
+
+        # Determinar la sede donde se radica la operación de garantía / venta del excedente
+        target_branch_id = (
+            branch_id_form
+            or warranty.branch_id
+            or (warranty.sale.branch_id if warranty.sale else None)
+            or session.get('active_branch_id')
+        )
+        if not target_branch_id:
+            b_def = Branch.query.filter_by(activa=True).order_by(Branch.id.asc()).first()
+            target_branch_id = b_def.id if b_def else 1
+
+        # 2. Afectación de Inventario del Equipo de Reemplazo (Multi-sede BranchStock + Product + Kardex)
+        stock_anterior_val = int(replacement.cantidad_stock or 1)
+        bs_rows = BranchStock.query.filter(
+            BranchStock.product_id == replacement.id,
+            BranchStock.cantidad > 0
+        ).with_for_update().all()
+
+        stock_origin_branch_id = target_branch_id
+        if bs_rows:
+            # Priorizar descontar de la sede seleccionada o donde estaba ubicado el equipo
+            bs_target = next((b for b in bs_rows if b.branch_id == target_branch_id), bs_rows[0])
+            stock_origin_branch_id = bs_target.branch_id
+            for b_row in bs_rows:
+                b_row.cantidad = 0
+
+        replacement.cantidad_stock = 0
+        replacement.estado_celular = 'Vendido'
+
+        kardex_mov = StockAdjustment(
+            product_id=replacement.id,
+            admin_id=current_user.id,
+            branch_id=stock_origin_branch_id,
+            tipo_movimiento=f"Cambio por Garantía #{warranty.id}",
+            stock_anterior=stock_anterior_val,
+            stock_nuevo=0
+        )
+        db.session.add(kardex_mov)
+
+        # 3. Lógica Financiera del Excedente (Si excedente > 0)
+        nueva_venta = None
+        if excedente > Decimal('0.00'):
+            sale_branch = Branch.query.with_for_update().get(target_branch_id)
+            if not sale_branch:
+                sale_branch = Branch.query.filter_by(activa=True).order_by(Branch.id.asc()).first()
+                target_branch_id = sale_branch.id
+
+            sale_branch.ultimo_consecutivo = (sale_branch.ultimo_consecutivo or 0) + 1
+            prefijo_sede = sale_branch.prefijo_factura or 'FAC'
+            numero_factura_generado = f"{prefijo_sede}-{sale_branch.ultimo_consecutivo}"
+
+            from routes.arqueo import obtener_turno_abierto, calcular_totales_dia
+            turno_activo = obtener_turno_abierto(sale_branch.id) if sale_branch.tipo == 'tienda' else None
+            asesor_final_id = asesor_id_form or warranty.asesor_id or (warranty.sale.asesor_id if warranty.sale else None)
+            ahora_bogota = obtener_hora_bogota()
+
+            nueva_venta = Sale(
+                vendedor_id=current_user.id,
+                asesor_id=asesor_final_id,
+                monto_total=excedente,
+                metodo_pago=metodo_pago,
+                fecha_venta=ahora_bogota,
+                tipo_venta='celulares',
+                sucursal=sale_branch.nombre,
+                branch_id=sale_branch.id,
+                numero_factura=numero_factura_generado,
+                shift_id=turno_activo.id if turno_activo else None,
+                canal_venta='Cliente Recurrente',
+                ingreso_neto_real=excedente
+            )
+            db.session.add(nueva_venta)
+            db.session.flush()
+
+            # Clonar/Vincular los datos del cliente original (SaleClient) a esta nueva venta
+            orig_client = warranty.sale.cliente if (warranty.sale and warranty.sale.cliente) else None
+            nuevo_cliente = SaleClient(
+                sale_id=nueva_venta.id,
+                nombre=orig_client.nombre if orig_client else 'Cliente Garantía',
+                documento=orig_client.documento if orig_client else 'N/A',
+                telefono=orig_client.telefono if orig_client else 'N/A',
+                email=orig_client.email if orig_client else None,
+                direccion=orig_client.direccion if orig_client else None
+            )
+            db.session.add(nuevo_cliente)
+
+            # Crear SaleDetail con el producto de reemplazo y el valor del excedente
+            detalle_venta = SaleDetail(
+                sale_id=nueva_venta.id,
+                product_id=replacement.id,
+                cantidad_vendida=1,
+                precio_venta_final=excedente,
+                costo_unitario=Decimal(str(replacement.precio_costo or 0)),
+                nombre_manual=f"Cambio por Garantía #{warranty.id} (Excedente) - {replacement.nombre}"
+            )
+            db.session.add(detalle_venta)
+
+            # Crear SalePayment
+            pago_venta = SalePayment(
+                sale_id=nueva_venta.id,
+                metodo_pago=metodo_pago,
+                monto=excedente
+            )
+            db.session.add(pago_venta)
+            db.session.flush()
+
+            # Enlazar la nueva venta y el excedente a la garantía
+            warranty.cambio_sale_id = nueva_venta.id
+            warranty.excedente_cobrado = excedente
+
+            # Si el Arqueo de Caja de hoy en esa sede ya estaba cerrado, sincronizar Arqueo y Bancos automáticamente
+            arqueo_hoy = ArqueoCaja.query.filter(
+                ArqueoCaja.fecha_arqueo == ahora_bogota.date(),
+                ArqueoCaja.tipo_arqueo == 'general',
+                ArqueoCaja.branch_id == sale_branch.id
+            ).first()
+            if arqueo_hoy:
+                ventas_dia = Sale.query.filter(
+                    db.func.date(Sale.fecha_venta) == ahora_bogota.date(),
+                    Sale.tipo_venta.in_(['general', 'celulares']),
+                    Sale.branch_id == sale_branch.id
+                ).all()
+                t_efec, t_trans, t_ret = calcular_totales_dia(ventas_dia)
+                arqueo_hoy.total_efectivo_sistema = t_efec
+                arqueo_hoy.total_transferencia_sistema = t_trans
+                arqueo_hoy.total_retomas_sistema = t_ret
+                esperado_efec = float(arqueo_hoy.base_inicial or 0) + float(t_efec) - float(arqueo_hoy.gastos_del_dia or 0)
+                arqueo_hoy.diferencia = Decimal(str(float(arqueo_hoy.efectivo_fisico or 0) - esperado_efec))
+
+                from services.bank_service import registrar_movimiento_banco
+                registrar_movimiento_banco(
+                    codigo_metodo=metodo_pago,
+                    monto=excedente,
+                    tipo_movimiento='INGRESO',
+                    origen='ARQUEO_CIERRE',
+                    descripcion=f"Excedente Cambio Garantía #{warranty.id} (Fac {nueva_venta.numero_factura} - {sale_branch.nombre})",
+                    referencia_id=arqueo_hoy.id,
+                    usuario_id=current_user.id
+                )
+        else:
+            warranty.excedente_cobrado = Decimal('0.00')
+
+        # 4. Cierre de Garantía y Trazabilidad
+        warranty.replacement_product_id = replacement.id
+        warranty.resolution = 'Cambio Entregado'
+        warranty.entregado_por_id = current_user.id
+        warranty.fecha_entrega = obtener_hora_bogota()
+        if asesor_id_form:
+            warranty.asesor_id = asesor_id_form
+        warranty.firma_o_soporte_entrega = (
+            f"Cambio por Garantía entregado: {replacement.nombre} (IMEI: {replacement.imei or replacement.sku})"
+        )
+
+        imei_txt = replacement.imei or replacement.sku or 'N/A'
+        if nueva_venta:
+            fac_label = nueva_venta.numero_factura or str(nueva_venta.id)
+            estampa_auditoria = (
+                f"Cambio entregado: {replacement.nombre} (IMEI: {imei_txt}) | "
+                f"Excedente: ${float(excedente):,.0f} (Fac #{nueva_venta.id} [{fac_label}] - {metodo_pago.upper()})."
+            )
+        else:
+            estampa_auditoria = (
+                f"Cambio entregado: {replacement.nombre} (IMEI: {imei_txt}) | "
+                f"Excedente: $0 (Mano a Mano)"
+            )
+
+        if nota_cambio:
+            estampa_auditoria += f" - {nota_cambio}"
+
+        if warranty.admin_notes:
+            warranty.admin_notes = f"{warranty.admin_notes} | {estampa_auditoria}"
+        else:
+            warranty.admin_notes = estampa_auditoria
+
+        # Si había una orden de Soporte Técnico activa para esta garantía, dejar constancia
+        ordenes_soporte = TechnicalService.query.filter(
+            TechnicalService.warranty_id == warranty.id,
+            TechnicalService.estado.in_(['EN_REVISION', 'EN_REPARACION'])
+        ).all()
+        for srv in ordenes_soporte:
+            nota_srv = f"Garantía #{warranty.id} resuelta mediante Cambio de Equipo ({replacement.nombre} - IMEI: {imei_txt})."
+            srv.solucion_aplicada = f"{srv.solucion_aplicada} | {nota_srv}".strip(' |') if srv.solucion_aplicada else nota_srv
+
+        AuditLog.registrar(
+            action='CAMBIO_EQUIPO_GARANTIA',
+            user_id=current_user.id,
+            motivo=f"Garantía #{warranty.id}: {estampa_auditoria}",
+            target_id=warranty.id,
+            target_type='WARRANTY'
+        )
+
+        db.session.commit()
+
+        if nueva_venta:
+            flash(
+                f"✅ Cambio por Garantía #{warranty.id} registrado exitosamente. Se entregó '{replacement.nombre}' (IMEI: {imei_txt}) "
+                f"y se generó la Factura de Excedente {nueva_venta.numero_factura} por ${float(excedente):,.0f}.",
+                'success'
+            )
+        else:
+            flash(
+                f"✅ Cambio por Garantía #{warranty.id} (Mano a Mano) registrado exitosamente. Se entregó '{replacement.nombre}' (IMEI: {imei_txt}) y se descontó del inventario.",
+                'success'
+            )
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error al procesar el cambio por garantía: {str(e)}", 'danger')
+
+    return redirect(url_for('warranties_bp.index'))
+
+
 @warranties_bp.route('/api/update_status/<int:id>', methods=['POST'])
 @login_required
 def update_status(id):
     from models import obtener_hora_bogota, AuditLog
     warranty = Warranty.query.get_or_404(id)
-    if warranty.resolution in ['Repuesto (Pérdida)', 'Entregada'] or 'Repuesto' in (warranty.resolution or ''):
+    if (
+        warranty.replacement_product_id is not None
+        or warranty.resolution in ['Repuesto (Pérdida)', 'Entregada', 'Cambio Entregado']
+        or 'Repuesto' in (warranty.resolution or '')
+    ):
         return jsonify({
             'success': False,
-            'error': 'Esta garantía ya fue ejecutada como Pérdida / Entregada y su estado no se puede modificar manualmente.'
+            'error': 'Esta garantía ya fue ejecutada (Cambio Entregado / Pérdida / Entregada) y su estado está cerrado.'
         }), 400
 
     data = request.get_json()

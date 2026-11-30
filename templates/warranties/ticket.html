@@ -162,6 +162,21 @@
     
     <div class="border-top mb-3">
         <p class="text-center fw-bold mt-1">ESTADO: {{ warranty.resolution.upper() }}</p>
+        {% if warranty.replacement_product %}
+        <div class="border-top border-bottom mt-2 mb-2" style="padding: 6px 0; font-size: 0.78rem; line-height: 1.35;">
+            <p class="fw-bold">EQUIPO ENTREGADO EN CAMBIO:</p>
+            <div><strong>Equipo:</strong> {{ warranty.replacement_product.nombre }}</div>
+            <div><strong>IMEI / SKU:</strong> {{ warranty.replacement_product.imei or warranty.replacement_product.sku }}</div>
+            {% if warranty.excedente_cobrado and warranty.excedente_cobrado > 0 %}
+            <div><strong>Excedente Cobrado:</strong> ${{ warranty.excedente_cobrado|cop|replace(',', '.') }}</div>
+            {% else %}
+            <div><strong>Modalidad:</strong> Cambio Mano a Mano ($0)</div>
+            {% endif %}
+            {% if warranty.cambio_sale %}
+            <div><strong>Factura Excedente:</strong> {{ warranty.cambio_sale.numero_factura or ('#' ~ warranty.cambio_sale.id) }}</div>
+            {% endif %}
+        </div>
+        {% endif %}
         {% if warranty.admin_notes %}
         <p class="fw-bold mt-2">OBSERVACIÓN DE GARANTÍA:</p>
         <p class="small mt-1" style="word-wrap: break-word;">{{ warranty.admin_notes }}</p>

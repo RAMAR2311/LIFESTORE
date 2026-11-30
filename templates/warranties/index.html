@@ -121,6 +121,36 @@
                         <div class="text-muted small mt-1 text-wrap" style="font-size: 0.75rem; line-height: 1.2;">
                             <i class="fa-solid fa-triangle-exclamation text-warning me-1"></i>{{ w.motivo_reportado or w.reason }}
                         </div>
+                        {% if w.replacement_product %}
+                        <div class="mt-2 p-2 rounded-3 border border-primary-subtle bg-primary-subtle bg-opacity-25 text-wrap" style="font-size: 0.74rem; line-height: 1.3;">
+                            <div class="fw-bold text-primary d-flex align-items-center gap-1">
+                                <i class="fa-solid fa-rotate"></i>
+                                <span>Cambio Entregado: {{ w.replacement_product.nombre }}</span>
+                            </div>
+                            <div class="d-flex align-items-center flex-wrap gap-1 mt-1">
+                                <span class="badge bg-dark text-white font-mono" style="font-size: 0.65rem;">
+                                    IMEI: {{ w.replacement_product.imei or w.replacement_product.sku }}
+                                </span>
+                                {% if w.excedente_cobrado and w.excedente_cobrado > 0 %}
+                                <span class="badge bg-success text-white fw-bold" style="font-size: 0.65rem;">
+                                    + Excedente: ${{ w.excedente_cobrado|cop|replace(',', '.') }}
+                                </span>
+                                {% else %}
+                                <span class="badge bg-secondary text-white" style="font-size: 0.65rem;">
+                                    Mano a Mano ($0)
+                                </span>
+                                {% endif %}
+                                {% if w.cambio_sale_id %}
+                                <a href="{{ url_for('sales_bp.imprimir_ticket', sale_id=w.cambio_sale_id) }}" target="_blank"
+                                   class="badge bg-primary text-white text-decoration-none fw-bold shadow-sm"
+                                   style="font-size: 0.65rem;"
+                                   title="Ver Factura / Recibo del Excedente">
+                                    <i class="fa-solid fa-file-invoice-dollar me-1"></i>Ver Factura {{ w.cambio_sale.numero_factura if (w.cambio_sale and w.cambio_sale.numero_factura) else ('#' ~ w.cambio_sale_id) }}
+                                </a>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endif %}
                     </td>
                     <td class="text-start text-nowrap">
                         <div class="d-flex flex-column gap-1">
@@ -141,18 +171,19 @@
                     </td>
                     <td class="text-nowrap">
                         {% set estado = w.estado_actual %}
-                        {% if w.resolution in ['Repuesto (Pérdida)', 'Entregada'] or 'Repuesto' in estado %}
-                            <span class="badge rounded-pill bg-success text-white fw-bold shadow-sm d-inline-flex align-items-center gap-1"
+                        {% if w.replacement_product_id or w.resolution in ['Repuesto (Pérdida)', 'Entregada', 'Cambio Entregado', 'Resuelto'] or 'Repuesto' in estado %}
+                            <span class="badge rounded-pill {% if w.replacement_product_id or w.resolution == 'Cambio Entregado' %}bg-primary{% else %}bg-success{% endif %} text-white fw-bold shadow-sm d-inline-flex align-items-center gap-1"
                                   style="font-size: 0.74rem; padding: 0.35rem 0.75rem;"
                                   title="Estado cerrado y bloqueado">
-                                <i class="fa-solid fa-lock" style="font-size: 0.68rem;"></i>
-                                <span>{{ estado }}</span>
+                                <i class="fa-solid {% if w.replacement_product_id or w.resolution == 'Cambio Entregado' %}fa-rotate{% else %}fa-lock{% endif %}" style="font-size: 0.68rem;"></i>
+                                <span>{{ 'Cambio Entregado' if w.replacement_product_id else estado }}</span>
                             </span>
                         {% else %}
                             <div class="dropdown d-inline-block">
                                 <button class="btn btn-sm dropdown-toggle rounded-pill fw-bold text-nowrap
                                     {% if estado == 'Pendiente' %}btn-warning text-dark
-                                    {% elif estado == 'Demorado' %}btn-danger
+                                    {% elif estado == 'En Revisión' %}btn-info text-dark
+                                    {% elif estado in ['Demorado', 'Rechazado', 'Rechazada'] %}btn-danger
                                     {% else %}btn-secondary{% endif %}" 
                                     style="font-size: 0.74rem; padding: 0.22rem 0.65rem;"
                                     type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false">
@@ -160,14 +191,38 @@
                                 </button>
                                 <ul class="dropdown-menu shadow-sm border-0">
                                     <li><a class="dropdown-item fw-bold text-warning small" href="#" onclick="updateWarrantyStatus({{ w.id }}, 'Pendiente')"><i class="fa-solid fa-clock me-2"></i> Pendiente</a></li>
-                                    <li><a class="dropdown-item fw-bold text-danger small" href="#" onclick="updateWarrantyStatus({{ w.id }}, 'Rechazada')"><i class="fa-solid fa-xmark me-2"></i> Rechazada</a></li>
+                                    <li><a class="dropdown-item fw-bold text-info small" href="#" onclick="updateWarrantyStatus({{ w.id }}, 'En Revisión')"><i class="fa-solid fa-magnifying-glass me-2"></i> En Revisión</a></li>
+                                    <li><a class="dropdown-item fw-bold text-success small" href="#" onclick="updateWarrantyStatus({{ w.id }}, 'Resuelto')"><i class="fa-solid fa-check-circle me-2"></i> Resuelto</a></li>
+                                    <li><a class="dropdown-item fw-bold text-danger small" href="#" onclick="updateWarrantyStatus({{ w.id }}, 'Rechazado')"><i class="fa-solid fa-xmark me-2"></i> Rechazado</a></li>
                                 </ul>
                             </div>
                         {% endif %}
                     </td>
                     <td class="text-end pe-3 text-nowrap">
                         <div class="d-inline-flex align-items-center justify-content-end gap-1 flex-nowrap">
-                            {% if w.resolution not in ['Entregada', 'Repuesto (Pérdida)'] %}
+                            {% if not w.replacement_product_id and w.resolution not in ['Entregada', 'Repuesto (Pérdida)', 'Cambio Entregado'] %}
+                                {% if current_user.rol == 'admin' %}
+                                    <button type="button"
+                                            class="btn btn-sm btn-primary rounded-pill fw-bold shadow-sm text-nowrap d-inline-flex align-items-center gap-1"
+                                            style="font-size: 0.74rem; padding: 0.22rem 0.65rem; height: 28px;"
+                                            data-warranty-id="{{ w.id }}"
+                                            data-sale-id="{{ w.sale_id }}"
+                                            data-numero-factura="{{ w.sale.numero_factura if (w.sale and w.sale.numero_factura) else ('#' ~ w.sale_id) }}"
+                                            data-cliente="{{ w.sale.cliente.nombre if (w.sale and w.sale.cliente) else 'Consumidor Final' }}"
+                                            data-product-id="{{ w.product_id or '' }}"
+                                            data-branch-id="{{ w.branch_id or (w.sale.branch_id if w.sale else '') }}"
+                                            data-branch-nombre="{{ w.branch.nombre if w.branch else (w.sale.sucursal if w.sale else 'Principal') }}"
+                                            data-asesor-id="{{ w.asesor_id or (w.sale.asesor_id if w.sale else '') }}"
+                                            data-nombre="{{ w.product.nombre if w.product else (w.nombre_manual or 'Equipo en Garantía') }}"
+                                            data-imei="{{ w.product.imei if (w.product and w.product.imei) else '' }}"
+                                            data-precio-original="{{ (w.product.precio_sugerido if w.product else 0)|float }}"
+                                            data-falla="{{ w.motivo_reportado or w.reason }}"
+                                            onclick="abrirModalDarCambioGarantia(this)"
+                                            title="Entregar Equipo de Cambio (Reemplazo) y Gestionar Excedente (Upgrade)">
+                                        <i class="fa-solid fa-rotate"></i>
+                                        <span>Dar Cambio</span>
+                                    </button>
+                                {% endif %}
                                 {% if w.es_celular %}
                                     <!-- CELULAR: Solo permite Soporte Técnico (Bloqueado para Pérdidas) -->
                                     <button type="button"
@@ -902,4 +957,264 @@
         </div>
     </div>
 </div>
+
+<!-- Modal Compartido: Dar Cambio por Garantía (Entrega de Equipo de Reemplazo y Gestión Financiera de Excedente) -->
+<div class="modal fade" id="modalDarCambioGarantia" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-primary text-white border-0 py-3">
+                <h6 class="modal-title fw-bold mb-0">
+                    <i class="fa-solid fa-rotate me-2"></i>Dar Cambio por Garantía (Reemplazo &amp; Excedente / Upgrade)
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" id="formDarCambioGarantia" action="">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="modal-body p-4 text-start">
+                    <!-- 1. Resumen del Equipo que Ingresó por Garantía -->
+                    <div class="p-3 bg-light rounded-3 border mb-3 small">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                            <span class="badge bg-warning text-dark fw-bold">
+                                <i class="fa-solid fa-shield-halved me-1"></i>1. GARANTÍA ORIGEN
+                            </span>
+                            <span class="fw-bold text-dark" id="cambioGarLblHeader"></span>
+                        </div>
+                        <div class="fw-bold fs-6 text-brand-black mt-1" id="cambioGarLblProducto"></div>
+                        <div class="d-flex flex-wrap gap-3 mt-1 text-muted">
+                            <span><strong>Cliente:</strong> <span id="cambioGarLblCliente"></span></span>
+                            <span><strong>Sede Origen:</strong> <span id="cambioGarLblSede"></span></span>
+                        </div>
+                        <div class="text-muted mt-1"><strong>Motivo / Falla reportada:</strong> <span id="cambioGarLblFalla"></span></div>
+                    </div>
+
+                    <!-- 2. Buscador y Selector Dinámico de Celular de Reemplazo -->
+                    <div class="p-3 bg-primary-subtle bg-opacity-10 rounded-3 border border-primary-subtle mb-3">
+                        <label class="form-label small fw-bold text-dark mb-2">
+                            <span class="badge bg-primary text-white me-1"><i class="fa-solid fa-mobile-screen-button me-1"></i>2. EQUIPO DE REEMPLAZO A ENTREGAR</span>
+                            Selecciona o busca el celular disponible en inventario *
+                        </label>
+
+                        <div class="input-group input-group-sm mb-2 shadow-sm">
+                            <span class="input-group-text bg-white text-muted"><i class="fa-solid fa-magnifying-glass"></i></span>
+                            <input type="text" id="cambioGarSearchCelular" class="form-control"
+                                   placeholder="Filtrar por modelo, IMEI, memoria, color o sede (ej: iPhone 15, 3582...)"
+                                   autocomplete="off"
+                                   oninput="filtrarSelectCelularesCambio(this.value)">
+                            <button class="btn btn-outline-secondary bg-white" type="button" onclick="document.getElementById('cambioGarSearchCelular').value=''; filtrarSelectCelularesCambio('');" title="Limpiar filtro">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+
+                        <select name="replacement_product_id" id="cambioGarSelectProduct" class="form-select form-select-sm fw-semibold border-primary shadow-sm" required onchange="actualizarInfoEquipoReemplazo(this)">
+                            <option value="">-- Seleccionar Celular Activo en Stock ({{ celulares_disponibles|length }} disponibles) --</option>
+                            {% for cel in celulares_disponibles %}
+                            {% set sede_info = sede_celular_map.get(cel.id, {}) %}
+                            {% set sede_nom = sede_info.get('branch_nombre', 'Inventario') %}
+                            {% set sede_id_cel = sede_info.get('branch_id', '') %}
+                            <option value="{{ cel.id }}"
+                                    data-nombre="{{ cel.nombre }}"
+                                    data-imei="{{ cel.imei or cel.sku }}"
+                                    data-memoria="{{ cel.memoria or '' }}"
+                                    data-color="{{ cel.color or '' }}"
+                                    data-bateria="{{ (cel.bateria|string)|replace('%', '') if cel.bateria else '' }}"
+                                    data-estado="{{ cel.estado_celular or 'Nuevo' }}"
+                                    data-precio-sugerido="{{ (cel.precio_sugerido or 0)|float }}"
+                                    data-precio-minimo="{{ (cel.precio_minimo or 0)|float }}"
+                                    data-precio-costo="{{ (cel.precio_costo or 0)|float }}"
+                                    data-sede-nombre="{{ sede_nom }}"
+                                    data-sede-id="{{ sede_id_cel }}">
+                                [{{ sede_nom }}] {{ cel.nombre }} {% if cel.memoria %}({{ cel.memoria }}){% endif %} {% if cel.color %}- {{ cel.color }}{% endif %} | IMEI: {{ cel.imei or cel.sku }} | Sugerido: ${{ (cel.precio_sugerido or 0)|cop|replace(',', '.') }}
+                            </option>
+                            {% endfor %}
+                        </select>
+
+                        <!-- Tarjeta de Referencia del Equipo Seleccionado -->
+                        <div id="cambioGarInfoBox" class="mt-2 p-2.5 bg-white rounded-3 border d-none small">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div>
+                                    <span class="fw-bold text-dark" id="cambioGarSelNombre"></span>
+                                    <span class="badge bg-dark text-white font-mono ms-1" id="cambioGarSelImei"></span>
+                                    <span class="badge bg-light text-dark border ms-1" id="cambioGarSelSede"></span>
+                                </div>
+                                <div class="text-end">
+                                    <span class="text-muted small d-block">Precio Sugerido de Referencia:</span>
+                                    <span class="fs-6 fw-bolder text-success" id="cambioGarSelPrecio">$0</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 3. Gestión Financiera del Excedente (Upgrade) y Local -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-dark mb-1">
+                                <i class="fa-solid fa-sack-dollar text-success me-1"></i> Excedente a Cobrar ($) *
+                            </label>
+                            <div class="input-group input-group-sm shadow-sm">
+                                <span class="input-group-text bg-white fw-bold text-success">$</span>
+                                <input type="text" name="excedente" id="cambioGarExcedenteInput"
+                                       class="form-control fw-bold text-dark"
+                                       value="0"
+                                       inputmode="numeric"
+                                       oninput="formatearInputMilesCambio(this)"
+                                       required>
+                            </div>
+                            <small class="text-muted" style="font-size: 0.72rem;">
+                                Deja en <strong>0</strong> si es cambio mano a mano. Si es mayor a 0, genera factura e ingreso en caja.
+                            </small>
+                        </div>
+
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-dark mb-1">
+                                <i class="fa-solid fa-credit-card text-primary me-1"></i> Método de Pago (Excedente) *
+                            </label>
+                            <select name="metodo_pago" id="cambioGarMetodoPago" class="form-select form-select-sm fw-semibold shadow-sm">
+                                <option value="efectivo">💵 Efectivo (Caja del Local)</option>
+                                <option value="bancolombia">🏦 Bancolombia</option>
+                                <option value="nequi">📱 Nequi</option>
+                                <option value="daviplata">📲 Daviplata</option>
+                                <option value="davivienda">🏦 Davivienda</option>
+                                <option value="bold">💳 Bold (Datáfono / Tarjeta)</option>
+                                <option value="addi">🛍️ Addi</option>
+                                <option value="sistecredito">🪪 Sistecrédito</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-dark mb-1">
+                                <i class="fa-solid fa-store text-primary me-1"></i> Local donde se registra la operación *
+                            </label>
+                            <select name="branch_id" id="cambioGarBranchId" class="form-select form-select-sm shadow-sm" required>
+                                {% for b in sucursales_activas %}
+                                <option value="{{ b.id }}">{{ b.nombre }} ({{ b.codigo }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-bold text-dark mb-1">
+                                <i class="fa-solid fa-user-tie text-primary me-1"></i> Asesor Responsable
+                            </label>
+                            <select name="asesor_id" id="cambioGarAsesorId" class="form-select form-select-sm shadow-sm">
+                                <option value="">-- Conservar Asesor de la Garantía --</option>
+                                {% for asr in asesores_disponibles %}
+                                <option value="{{ asr.id }}">{{ asr.nombre }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label small fw-bold text-dark mb-1">
+                            <i class="fa-solid fa-clipboard-list text-muted me-1"></i> Observaciones / Nota de Auditoría (Opcional)
+                        </label>
+                        <textarea name="nota_cambio" id="cambioGarNota" class="form-control form-control-sm" rows="2"
+                                  placeholder="Ej: Se autoriza cambio mano a mano por falla en placa, o cliente realiza upgrade pagando excedente..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top py-2 bg-light">
+                    <button type="button" class="btn btn-light rounded-pill btn-sm px-3" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary rounded-pill btn-sm px-4 fw-bold shadow-sm">
+                        <i class="fa-solid fa-check-double me-1"></i> Confirmar Entrega de Cambio
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    const URL_DAR_CAMBIO_GARANTIA_TPL = "{{ url_for('warranties_bp.dar_cambio_garantia', id=999999999) }}";
+
+    function formatearInputMilesCambio(inp) {
+        const digits = (inp.value || '').replace(/\D/g, '');
+        if (!digits || digits === '0') {
+            inp.value = '0';
+            return;
+        }
+        const num = parseInt(digits, 10);
+        inp.value = isNaN(num) ? '0' : num.toLocaleString('es-CO');
+    }
+
+    function filtrarSelectCelularesCambio(rawQuery) {
+        const sel = document.getElementById('cambioGarSelectProduct');
+        if (!sel) return;
+        const q = (rawQuery || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        const tokens = q.split(/\s+/).filter(Boolean);
+
+        Array.from(sel.options).forEach((opt, idx) => {
+            if (idx === 0) {
+                opt.hidden = false;
+                return;
+            }
+            const textNorm = (opt.textContent || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            const matches = tokens.every(t => textNorm.includes(t));
+            opt.hidden = !matches;
+        });
+    }
+
+    function actualizarInfoEquipoReemplazo(sel) {
+        const box = document.getElementById('cambioGarInfoBox');
+        if (!sel || !sel.value) {
+            if (box) box.classList.add('d-none');
+            return;
+        }
+        const opt = sel.options[sel.selectedIndex];
+        const nombre = opt.dataset.nombre || '';
+        const imei = opt.dataset.imei || '';
+        const sede = opt.dataset.sedeNombre || '';
+        const precioSug = parseFloat(opt.dataset.precioSugerido || '0') || 0;
+
+        document.getElementById('cambioGarSelNombre').textContent = nombre;
+        document.getElementById('cambioGarSelImei').textContent = `IMEI: ${imei}`;
+        document.getElementById('cambioGarSelSede').textContent = `📍 ${sede}`;
+        document.getElementById('cambioGarSelPrecio').textContent = `$${Math.round(precioSug).toLocaleString('es-CO')}`;
+        if (box) box.classList.remove('d-none');
+    }
+
+    function abrirModalDarCambioGarantia(btn) {
+        const wId = btn.dataset.warrantyId;
+        const numFac = btn.dataset.numeroFactura || ('#' + btn.dataset.saleId);
+        const cliente = btn.dataset.cliente || 'Consumidor Final';
+        const branchId = btn.dataset.branchId || '';
+        const branchNombre = btn.dataset.branchNombre || 'Principal';
+        const asesorId = btn.dataset.asesorId || '';
+        const nombre = btn.dataset.nombre || '';
+        const imei = btn.dataset.imei || '';
+        const falla = btn.dataset.falla || '';
+
+        const form = document.getElementById('formDarCambioGarantia');
+        form.action = URL_DAR_CAMBIO_GARANTIA_TPL.replace('999999999', wId);
+
+        document.getElementById('cambioGarLblHeader').textContent = `Garantía #${wId} · Factura ${numFac}`;
+        document.getElementById('cambioGarLblProducto').textContent = imei ? `${nombre} (IMEI: ${imei})` : nombre;
+        document.getElementById('cambioGarLblCliente').textContent = cliente;
+        document.getElementById('cambioGarLblSede').textContent = branchNombre;
+        document.getElementById('cambioGarLblFalla').textContent = falla;
+
+        const searchInp = document.getElementById('cambioGarSearchCelular');
+        if (searchInp) searchInp.value = '';
+        filtrarSelectCelularesCambio('');
+
+        const selProd = document.getElementById('cambioGarSelectProduct');
+        if (selProd) selProd.value = '';
+        actualizarInfoEquipoReemplazo(selProd);
+
+        const excInp = document.getElementById('cambioGarExcedenteInput');
+        if (excInp) excInp.value = '0';
+
+        const selBranch = document.getElementById('cambioGarBranchId');
+        if (selBranch && branchId) selBranch.value = branchId;
+
+        const selAsesor = document.getElementById('cambioGarAsesorId');
+        if (selAsesor) selAsesor.value = asesorId || '';
+
+        const notaInp = document.getElementById('cambioGarNota');
+        if (notaInp) notaInp.value = '';
+
+        const modalEl = document.getElementById('modalDarCambioGarantia');
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    }
+</script>
 {% endblock %}

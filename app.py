@@ -101,6 +101,12 @@ def create_app():
     from routes.warranties import warranties_bp
     app.register_blueprint(warranties_bp, url_prefix='/garantias')
 
+    @app.route('/warranties', defaults={'subpath': ''}, methods=['GET', 'POST'])
+    @app.route('/warranties/<path:subpath>', methods=['GET', 'POST'])
+    def redirect_warranties_alias(subpath):
+        target = f"/garantias/{subpath}" if subpath else "/garantias/"
+        return redirect(target, code=307)
+
     # Registro de Blueprint Aprobaciones
     from routes.approvals import approvals_bp
     app.register_blueprint(approvals_bp)
@@ -427,7 +433,10 @@ def create_app():
             "ALTER TABLE vales ADD COLUMN expense_id INTEGER REFERENCES expenses(id) ON DELETE SET NULL;",
             "ALTER TABLE commission_payments ADD COLUMN branch_id INTEGER REFERENCES branches(id) ON DELETE SET NULL;",
             "ALTER TABLE commission_payments ADD COLUMN expense_id INTEGER REFERENCES expenses(id) ON DELETE SET NULL;",
-            "ALTER TABLE cash_shifts ADD COLUMN ingresos_asesores_json TEXT;"
+            "ALTER TABLE cash_shifts ADD COLUMN ingresos_asesores_json TEXT;",
+            "ALTER TABLE warranties ADD COLUMN replacement_product_id INTEGER REFERENCES products(id) ON DELETE SET NULL;",
+            "ALTER TABLE warranties ADD COLUMN cambio_sale_id INTEGER REFERENCES sales(id) ON DELETE SET NULL;",
+            "ALTER TABLE warranties ADD COLUMN excedente_cobrado NUMERIC(12, 2) DEFAULT 0.00;"
         ]
         for q in queries:
             try:
