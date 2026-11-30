@@ -1674,5 +1674,21 @@ class AccessoryLoss(db.Model):
         super(AccessoryLoss, self).__init__(**kwargs)
 
 
+class ServerPayment(db.Model):
+    """Control de pagos mensuales del Servidor Zenic."""
+    __tablename__ = 'server_payments'
+
+    id = db.Column(db.Integer, primary_key=True)
+    anio = db.Column(db.Integer, nullable=False, index=True)
+    mes = db.Column(db.Integer, nullable=False, index=True)
+    estado = db.Column(db.String(20), nullable=False, default='pagado')
+    fecha_pago = db.Column(db.DateTime, default=obtener_hora_bogota)
+    observacion = db.Column(db.String(255), nullable=True)
+
+    def __init__(self, **kwargs):
+        super(ServerPayment, self).__init__(**kwargs)
+
+
+
 
 

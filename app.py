@@ -10,7 +10,8 @@ from flask_wtf.csrf import CSRFProtect
 # Importar la instancia de db y modelos desde models
 from models import (
     db, User, Branch, BranchStock, StockTransfer, StockTransferItem,
-    Product, ProductVariant, Sale, ArqueoCaja, StockAdjustment, Maneo, Expense, Warranty, Retoma, Vale
+    Product, ProductVariant, Sale, ArqueoCaja, StockAdjustment, Maneo, Expense, Warranty, Retoma, Vale,
+    ServerPayment, obtener_hora_bogota
 )
 
 def create_app():
@@ -18,6 +19,8 @@ def create_app():
     
     # Configuración mediante variables de entorno (con fallback inteligente a SQLite si Postgres no está activo)
     app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-key-super-secreta')
+    app.config['VALOR_MENSUALIDAD_SERVIDOR'] = os.environ.get('VALOR_MENSUALIDAD_SERVIDOR', '100.000')
+    app.config['PIN_CONFIRMACION_SERVIDOR'] = os.environ.get('PIN_CONFIRMACION_SERVIDOR', '9876')
     
     raw_db_url = os.environ.get('DATABASE_URL') or os.environ.get('SQLALCHEMY_DATABASE_URI') or 'postgresql://postgres:admin123@localhost:5432/RC'
     
@@ -148,6 +151,10 @@ def create_app():
     # Registro de Blueprint Pérdidas / Mermas de Accesorios
     from routes.losses import losses_bp
     app.register_blueprint(losses_bp, url_prefix='/perdidas')
+
+    # Registro de Blueprint Mensualidad Servidor Zenic
+    from routes.servidor import servidor_bp
+    app.register_blueprint(servidor_bp, url_prefix='/servidor')
 
 
     @app.template_filter('cop')
@@ -288,6 +295,132 @@ def create_app():
             **counts_dict
         }
 
+    @app.context_processor
+    def inject_pago_servidor():
+        """Calcula el estado de pago mensual del Servidor Zenic (corte los días 30 de cada mes empezando desde hoy 30/11/2026)."""
+        import calendar
+        import urllib.parse
+        from datetime import date
+        from itsdangerous import URLSafeTimedSerializer
+
+        MESES_ES = {
+            1: 'Enero', 2: 'Febrero', 3: 'Marzo', 4: 'Abril',
+            5: 'Mayo', 6: 'Junio', 7: 'Julio', 8: 'Agosto',
+            9: 'Septiembre', 10: 'Octubre', 11: 'Noviembre', 12: 'Diciembre'
+        }
+
+        monto = app.config.get('VALOR_MENSUALIDAD_SERVIDOR', '100.000')
+        dia_vencimiento = 30
+        dia_preventivo = 23
+        nu_llave = '@QEI910'
+        nequi_num = '3505422186'
+        whatsapp_phone = '573115643557'
+
+        ahora = obtener_hora_bogota()
+        hoy = ahora.date()
+        anio_actual = hoy.year
+        mes_actual = hoy.month
+        dia_actual = hoy.day
+
+        anio_cobro = anio_actual
+        mes_cobro = mes_actual
+        dias_restantes = 0
+        dias_gabela = 0
+        estado = 'al_dia'
+
+        # Verificar si el mes anterior (a partir de Noviembre 2026) venció el día 30 y aún sigue pendiente de pago
+        # (permite que los 5 días de gabela del corte del día 30 corran correctamente del 1 al 5 del mes siguiente)
+        if mes_actual == 1:
+            anio_prev, mes_prev = anio_actual - 1, 12
+        else:
+            anio_prev, mes_prev = anio_actual, mes_actual - 1
+
+        fecha_inicio_cobros = date(2026, 11, 30)
+        ultimo_dia_prev = calendar.monthrange(anio_prev, mes_prev)[1]
+        fecha_venc_prev = date(anio_prev, mes_prev, min(dia_vencimiento, ultimo_dia_prev))
+        pago_prev = None
+        if fecha_venc_prev >= fecha_inicio_cobros and dia_actual < dia_preventivo:
+            pago_prev = ServerPayment.query.filter_by(anio=anio_prev, mes=mes_prev, estado='pagado').first()
+
+        if fecha_venc_prev >= fecha_inicio_cobros and dia_actual < dia_preventivo and not pago_prev:
+            # El corte del día 30 del mes anterior aún no ha sido pagado: evaluar gabela de 5 días o vencido
+            anio_cobro, mes_cobro = anio_prev, mes_prev
+            dias_transcurridos = (hoy - fecha_venc_prev).days
+            if 1 <= dias_transcurridos <= 5:
+                estado = 'gabela'
+                dias_gabela = 5 - dias_transcurridos + 1
+            else:
+                estado = 'vencido'
+                dias_gabela = 0
+        else:
+            # Evaluar el período del mes actual
+            pago_actual = ServerPayment.query.filter_by(anio=anio_cobro, mes=mes_cobro, estado='pagado').first()
+            if pago_actual:
+                if dia_actual > dia_vencimiento:
+                    # Proyectar próximo cobro al mes siguiente en estado 'al_dia'
+                    if mes_cobro == 12:
+                        anio_cobro += 1
+                        mes_cobro = 1
+                    else:
+                        mes_cobro += 1
+                    estado = 'al_dia'
+                    dias_restantes = dia_vencimiento
+                else:
+                    estado = 'pagado'
+                    dias_restantes = max(0, dia_vencimiento - dia_actual)
+            else:
+                if 1 <= dia_actual < dia_preventivo:
+                    estado = 'al_dia'
+                    dias_restantes = dia_vencimiento - dia_actual
+                elif dia_preventivo <= dia_actual < dia_vencimiento:
+                    estado = 'preventivo'
+                    dias_restantes = dia_vencimiento - dia_actual
+                elif dia_actual == dia_vencimiento:
+                    estado = 'hoy'
+                    dias_restantes = 0
+                elif dia_vencimiento < dia_actual <= (dia_vencimiento + 5):
+                    estado = 'gabela'
+                    dias_gabela = (dia_vencimiento + 5) - dia_actual + 1
+                else:
+                    estado = 'vencido'
+                    dias_gabela = 0
+
+        mes_nombre = MESES_ES.get(mes_cobro, str(mes_cobro))
+
+        try:
+            serializer = URLSafeTimedSerializer(app.config['SECRET_KEY'])
+            token = serializer.dumps({'anio': anio_cobro, 'mes': mes_cobro}, salt='server-payment-salt')
+            url_confirmacion = url_for('servidor_bp.confirmar_pago', token=token, _external=True)
+        except Exception:
+            url_confirmacion = ''
+
+        mensaje_wa = (
+            "Hola, adjunto el comprobante de pago de la mensualidad del servidor Zenic ($"
+            + str(monto)
+            + " COP) para "
+            + str(mes_nombre)
+            + " "
+            + str(anio_cobro)
+            + ".\n\nPara confirmar mi pago en el sistema con 1 solo clic, toca aquí:\n"
+            + str(url_confirmacion)
+        )
+        whatsapp_url = f"https://wa.me/{whatsapp_phone}?text={urllib.parse.quote(mensaje_wa)}"
+
+        pago_servidor = {
+            'estado': estado,
+            'mes_nombre': mes_nombre,
+            'mes': mes_cobro,
+            'anio': anio_cobro,
+            'dia_vencimiento': dia_vencimiento,
+            'monto': monto,
+            'dias_restantes': dias_restantes,
+            'dias_gabela': dias_gabela,
+            'whatsapp_url': whatsapp_url,
+            'nu_llave': nu_llave,
+            'nequi_num': nequi_num
+        }
+        return dict(pago_servidor=pago_servidor)
+
     @app.before_request
     def enforce_open_shift_for_vendedor():
         from flask import request, flash
@@ -301,6 +434,7 @@ def create_app():
                 'arqueo_bp.comprobante_arqueo',
                 'arqueo_bp.imprimir_ticket_arqueo',
                 'arqueo_bp.reporte',
+                'servidor_bp.confirmar_pago',
                 'auth_bp.logout',
                 'auth_bp.login',
                 'static',
