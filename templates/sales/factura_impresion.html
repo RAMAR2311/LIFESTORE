@@ -621,24 +621,27 @@
             <i class="fa-solid fa-print"></i> Imprimir Comprobante (1 Cara)
         </button>
 
-        {% if venta.cliente and venta.cliente.telefono %}
+        {% if current_user.is_authenticated and venta.cliente and venta.cliente.telefono %}
             {% set phone = venta.cliente.telefono|replace(' ', '')|replace('*', '')|replace('-', '')|replace('+', '') %}
             {% if not phone.startswith('57') and phone|length == 10 %}
                 {% set phone = '57' ~ phone %}
             {% endif %}
-            {% set msj = "Hola " ~ venta.cliente.nombre ~ "! Adjuntamos tu comprobante digital y certificado de garantía de " ~ (sede.nombre_comercial if (sede and sede.nombre_comercial) else 'LifeStore') ~ ": " ~ request.url %}
+            {% set doc_link = public_url if (public_url is defined and public_url) else request.url %}
+            {% set msj = "Hola " ~ venta.cliente.nombre ~ "! Adjuntamos tu comprobante digital y certificado de garantía de " ~ (sede.nombre_comercial if (sede and sede.nombre_comercial) else 'LifeStore') ~ ": " ~ doc_link %}
             <a href="https://wa.me/{{ phone }}?text={{ msj|urlencode }}" target="_blank" class="btn-action btn-wa">
                 <i class="fa-brands fa-whatsapp"></i> Enviar por WhatsApp
             </a>
         {% endif %}
 
-        <a href="{{ url_for('sales_bp.imprimir_ticket', sale_id=venta.id, format='ticket') }}" target="_blank" class="btn-action btn-back">
+        <a href="{{ url_for('sales_bp.imprimir_ticket', sale_id=venta.id, format='ticket', t=(public_token if public_token is defined else None)) }}" target="_blank" class="btn-action btn-back">
             <i class="fa-solid fa-receipt"></i> Ver Formato Térmico 80mm
         </a>
 
+        {% if current_user.is_authenticated %}
         <a href="{{ url_for('sales_bp.caja_visual') }}" class="btn-action btn-back">
             <i class="fa-solid fa-store"></i> Volver al POS
         </a>
+        {% endif %}
     </div>
 </div>
 

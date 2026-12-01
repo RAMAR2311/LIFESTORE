@@ -863,20 +863,36 @@ def upload_comprobante_abono():
 
 # Ruta para la Impresión del formato de Factura/Recibo POS y Garantía Multisede
 @sales_bp.route('/recibo/<int:sale_id>', methods=['GET'])
-@login_required # Proteger confidencialidad del cajero
 def imprimir_ticket(sale_id):
+    from services.public_links import validar_acceso_documento, generar_token_documento
+    if not validar_acceso_documento('sale', sale_id, request.args.get('t')):
+        return redirect(url_for('auth_bp.login', next=request.full_path))
+
     # Regla: Retorna 404 si alguien ingresa un ID falso
     venta = Sale.query.get_or_404(sale_id)
     formato = request.args.get('format', 'factura')
+    public_token = generar_token_documento('sale', venta.id)
+    public_url = url_for(
+        'sales_bp.imprimir_ticket',
+        sale_id=venta.id,
+        format=('ticket' if formato == 'ticket' else None),
+        t=public_token,
+        _external=True
+    )
     if formato == 'ticket':
-        return render_template('sales/ticket.html', venta=venta)
-    return render_template('sales/factura_impresion.html', venta=venta)
+        return render_template('sales/ticket.html', venta=venta, public_url=public_url, public_token=public_token)
+    return render_template('sales/factura_impresion.html', venta=venta, public_url=public_url, public_token=public_token)
 
 @sales_bp.route('/factura/<int:sale_id>', methods=['GET'])
-@login_required
 def imprimir_factura(sale_id):
+    from services.public_links import validar_acceso_documento, generar_token_documento
+    if not validar_acceso_documento('sale', sale_id, request.args.get('t')):
+        return redirect(url_for('auth_bp.login', next=request.full_path))
+
     venta = Sale.query.get_or_404(sale_id)
-    return render_template('sales/factura_impresion.html', venta=venta)
+    public_token = generar_token_documento('sale', venta.id)
+    public_url = url_for('sales_bp.imprimir_factura', sale_id=venta.id, t=public_token, _external=True)
+    return render_template('sales/factura_impresion.html', venta=venta, public_url=public_url, public_token=public_token)
 
 # Endpoint Historial de Ventas (Administradores, Coordinadores y perfiles con permiso historial_ventas)
 @sales_bp.route('/historial', methods=['GET'])

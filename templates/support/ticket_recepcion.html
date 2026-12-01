@@ -185,20 +185,24 @@
             <button type="button" class="btn-print" onclick="window.print()">
                 [ IMPRIMIR TIRILLA ]
             </button>
-            {% if c_tel %}
+            {% if current_user.is_authenticated and c_tel %}
             {% set phone = c_tel|replace(' ', '')|replace('-', '')|replace('+', '') %}
             {% if not phone.startswith('57') and phone|length == 10 %}{% set phone = '57' ~ phone %}{% endif %}
-            {% set wa_msg = "Hola " ~ c_nom ~ "! Confirmamos la recepción de tu equipo " ~ (servicio.marca or '') ~ " " ~ (servicio.modelo or '') ~ " en Soporte Técnico (Orden #" ~ servicio.id ~ "). Servicio: " ~ servicio.tipo_arreglo ~ "." %}
+            {% set doc_link = public_url if (public_url is defined and public_url) else request.url %}
+            {% set wa_msg = "Hola " ~ c_nom ~ "! Confirmamos la recepción de tu equipo " ~ (servicio.marca or '') ~ " " ~ (servicio.modelo or '') ~ " en Soporte Técnico (Orden #" ~ servicio.id ~ "). Servicio: " ~ servicio.tipo_arreglo ~ ". Ver tirilla aquí: " ~ doc_link %}
             <a href="https://wa.me/{{ phone }}?text={{ wa_msg|urlencode }}" target="_blank" class="btn-print" style="background-color: #25D366; border-color: #25D366;">
                 [ NOTIFICAR POR WHATSAPP ]
             </a>
             {% endif %}
+            {% if current_user.is_authenticated %}
             <a href="{{ url_for('support_bp.index') }}" class="btn-print" style="background-color: #475569; border-color: #475569;">
                 [ VOLVER A SOPORTE ]
             </a>
+            {% endif %}
         </div>
     </div>
 
+    {% if current_user.is_authenticated %}
     <script>
         window.onload = function() {
             const params = new URLSearchParams(window.location.search);
@@ -207,5 +211,6 @@
             }
         };
     </script>
+    {% endif %}
 </body>
 </html>

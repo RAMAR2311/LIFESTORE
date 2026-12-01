@@ -145,7 +145,7 @@
     </style>
 </head>
 
-<body onload="window.print()">
+<body {% if current_user.is_authenticated %}onload="window.print()"{% endif %}>
 
     <div class="ticket-header text-center border-bottom">
         <div style="margin-bottom: 8px; display: flex; justify-content: center; align-items: center;">
@@ -304,20 +304,22 @@
         Aliado tecnológico ZENIC SAS
     </div>
 
-    {% if warranty.cliente_telefono_display %}
-    {% set phone = warranty.cliente_telefono_display|replace(' ', '')|replace('*', '')|replace('-', '')|replace('+', '')
-    %}
-    {% if not phone.startswith('57') and phone|length == 10 %}
-    {% set phone = '57' ~ phone %}
-    {% endif %}
-    {% set mensaje = "Hola " ~ warranty.cliente_nombre_display ~ "! Aquí tienes tu ticket de ingreso de garantía en
-    LifeStore - Celulares: " ~ request.url %}
-    <div class="d-print-none text-center">
+    <div class="d-print-none text-center" style="display: flex; flex-direction: column; gap: 8px; align-items: center;">
+        <button type="button" onclick="window.print()" class="btn-wa" style="background-color: #1A1A1A; border: none; cursor: pointer;">
+            IMPRIMIR / GUARDAR PDF
+        </button>
+        {% if current_user.is_authenticated and warranty.cliente_telefono_display %}
+        {% set phone = warranty.cliente_telefono_display|replace(' ', '')|replace('*', '')|replace('-', '')|replace('+', '') %}
+        {% if not phone.startswith('57') and phone|length == 10 %}
+        {% set phone = '57' ~ phone %}
+        {% endif %}
+        {% set doc_link = public_url if (public_url is defined and public_url) else request.url %}
+        {% set mensaje = "Hola " ~ warranty.cliente_nombre_display ~ "! Aquí tienes tu ticket de ingreso de garantía en LifeStore - Celulares: " ~ doc_link %}
         <a href="https://wa.me/{{ phone }}?text={{ mensaje|urlencode }}" target="_blank" class="btn-wa">
             ENVIAR POR WHATSAPP
         </a>
+        {% endif %}
     </div>
-    {% endif %}
 
 </body>
 

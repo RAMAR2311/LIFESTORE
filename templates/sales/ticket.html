@@ -425,14 +425,14 @@
                 <button class="btn-print" onclick="window.print()" style="flex: 1; margin-top: 20px;">
                     [ IMPRIMIR TICKET ]
                 </button>
-                {% if venta.cliente and venta.cliente.telefono %}
+                {% if current_user.is_authenticated and venta.cliente and venta.cliente.telefono %}
                 {% set phone = venta.cliente.telefono|replace(' ', '')|replace('*', '')|replace('-', '')|replace('+',
                 '') %}
                 {% if not phone.startswith('57') and phone|length == 10 %}
                 {% set phone = '57' ~ phone %}
                 {% endif %}
-                {% set mensaje = "Hola " ~ venta.cliente.nombre ~ "! Aquí tienes tu factura digital de LifeStore -
-                Celulares: " ~ request.url %}
+                {% set doc_link = public_url if (public_url is defined and public_url) else request.url %}
+                {% set mensaje = "Hola " ~ venta.cliente.nombre ~ "! Aquí tienes tu factura digital de LifeStore - Celulares: " ~ doc_link %}
                 <a href="https://wa.me/{{ phone }}?text={{ mensaje|urlencode }}" target="_blank"
                     class="btn-print btn-wa"
                     style="flex: 1; background-color: #25D366; border-color: #25D366; text-decoration: none; text-align: center; display: flex; align-items: center; justify-content: center; margin-top: 20px;">
@@ -440,13 +440,16 @@
                 </a>
                 {% endif %}
             </div>
+            {% if current_user.is_authenticated %}
             <a href="{{ url_for('sales_bp.caja_visual') }}" class="btn-print"
                 style="background-color: #1A1A1A; border-color: #1A1A1A; color: #FFFFFF; text-decoration: none; text-align: center; display: block; margin-top: 5px; box-sizing: border-box;">
                 [ VOLVER A LA CAJA ]
             </a>
+            {% endif %}
         </div>
     </div>
 
+    {% if current_user.is_authenticated %}
     <!-- Lógica de Auto-Impresión Reactiva -->
     <script>
         // Evento silencioso que detona el pop-up de impresora nativo de Windows al renderizar
@@ -456,6 +459,7 @@
             }, 700); // 700ms de retraso para asegurar carga asíncrona de tipografías de Google
         };
     </script>
+    {% endif %}
 
 </body>
 

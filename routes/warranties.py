@@ -347,10 +347,15 @@ def create_warranty():
     return redirect(url_for('warranties_bp.ticket', id=warranty.id))
 
 @warranties_bp.route('/ticket/<int:id>')
-@login_required
 def ticket(id):
+    from services.public_links import validar_acceso_documento, generar_token_documento
+    if not validar_acceso_documento('warranty', id, request.args.get('t')):
+        return redirect(url_for('auth_bp.login', next=request.full_path))
+
     warranty = Warranty.query.get_or_404(id)
-    return render_template('warranties/ticket.html', warranty=warranty)
+    public_token = generar_token_documento('warranty', warranty.id)
+    public_url = url_for('warranties_bp.ticket', id=warranty.id, t=public_token, _external=True)
+    return render_template('warranties/ticket.html', warranty=warranty, public_url=public_url)
 
 @warranties_bp.route('/entregar/<int:id>', methods=['POST'])
 @login_required
