@@ -1334,6 +1334,9 @@
     };
 
     function addServiceToCart(srvObj) {
+        if (srvObj.technical_service_id && carrito.some(i => i.technical_service_id === srvObj.technical_service_id)) {
+            return;
+        }
         const idx = carrito.findIndex(i =>
             i.es_servicio &&
             !srvObj.technical_service_id &&
@@ -3223,19 +3226,21 @@ function eliminarRetomaActual() {
         });
     }
 
-    // Auto-agregar producto enviado desde el Catálogo Celulares o desde Orden de Soporte Técnico
+    // Auto-agregar producto enviado desde el Catálogo Celulares o desde una o varias Órdenes de Soporte Técnico
     document.addEventListener('DOMContentLoaded', function() {
+        const prefillSupportOrders = {{ prefill_support_orders|tojson|safe if prefill_support_orders is defined and prefill_support_orders else '[]' }};
         const prefillSupportOrder = {{ prefill_support_order|tojson|safe if prefill_support_order else 'null' }};
-        if (prefillSupportOrder) {
-            addServiceToCart(prefillSupportOrder);
-            if (prefillSupportOrder.cliente_nombre) {
+        const ordenesSoporteCargar = prefillSupportOrders.length ? prefillSupportOrders : (prefillSupportOrder ? [prefillSupportOrder] : []);
+        ordenesSoporteCargar.forEach(ord => {
+            addServiceToCart(ord);
+            if (!prefillSupportClient && ord.cliente_nombre) {
                 prefillSupportClient = {
-                    nombre: prefillSupportOrder.cliente_nombre,
-                    documento: prefillSupportOrder.cliente_documento || '',
-                    telefono: prefillSupportOrder.cliente_telefono || ''
+                    nombre: ord.cliente_nombre,
+                    documento: ord.cliente_documento || '',
+                    telefono: ord.cliente_telefono || ''
                 };
             }
-        }
+        });
 
         const pendingItemStr = sessionStorage.getItem('catalogo_add_item');
         if (pendingItemStr) {

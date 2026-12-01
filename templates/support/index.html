@@ -164,16 +164,26 @@
 
     <!-- Tabla Principal de Registros de Soporte Técnico -->
     <div class="card card-custom border-0 shadow-sm p-0">
-        <div class="card-header bg-white border-bottom py-3 px-4 d-flex justify-content-between align-items-center">
-            <h6 class="fw-bold m-0 text-brand-black">
-                <i class="fa-solid fa-list-check text-primary me-2"></i> Órdenes de Soporte Técnico ({{ servicios|length }})
-            </h6>
+        <div class="card-header bg-white border-bottom py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h6 class="fw-bold m-0 text-brand-black">
+                    <i class="fa-solid fa-list-check text-primary me-2"></i> Órdenes de Soporte Técnico ({{ servicios|length }})
+                </h6>
+                <small class="text-muted">Marca varias órdenes del cliente para juntarlas en una sola factura.</small>
+            </div>
+            <button type="button" id="btnFacturarSeleccionados" onclick="facturarOrdenesSeleccionadas()"
+                class="btn btn-success btn-sm rounded-pill px-3 fw-bold shadow-sm d-none">
+                <i class="fa-solid fa-cash-register me-1"></i> Facturar Seleccionados (<span id="countSeleccionadosSoporte">0</span>)
+            </button>
         </div>
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0" style="font-size: 0.86rem;">
                 <thead class="bg-light text-nowrap">
                     <tr>
-                        <th class="ps-4">ORDEN / SEDE</th>
+                        <th class="ps-4" style="width: 36px;">
+                            <input type="checkbox" class="form-check-input" id="chkAllSoporteFacturar" onchange="toggleTodosSoporteFacturar(this)" title="Seleccionar todas las órdenes pendientes de cobro">
+                        </th>
+                        <th>ORDEN / SEDE</th>
                         <th>ORIGEN &amp; CLIENTE</th>
                         <th>EQUIPO &amp; IMEI</th>
                         <th>SERVICIO &amp; FALLA</th>
@@ -185,9 +195,15 @@
                 </thead>
                 <tbody>
                     {% for s in servicios %}
+                    {% set es_facturable = (not s.sale_id) and (s.origen == 'EXTERNO' or (s.precio_cliente and s.precio_cliente > 0)) %}
                     <tr>
-                        <!-- Ingreso & Sede -->
                         <td class="ps-4">
+                            {% if es_facturable %}
+                            <input type="checkbox" class="form-check-input chk-soporte-facturar" value="{{ s.id }}" onchange="actualizarBotonFacturarSoporte()" title="Incluir orden #{{ s.id }} en factura conjunta">
+                            {% endif %}
+                        </td>
+                        <!-- Ingreso & Sede -->
+                        <td>
                             <div class="fw-bold text-dark">#{{ s.id }} · {{ s.fecha_ingreso.strftime('%d/%m/%Y') }}</div>
                             <small class="text-muted d-block">{{ s.fecha_ingreso.strftime('%I:%M %p') }}</small>
                             <span class="badge bg-light text-secondary border px-2 py-0 mt-1" style="font-size: 0.7rem;">
@@ -354,7 +370,7 @@
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="8" class="text-center py-5 text-muted">
+                        <td colspan="9" class="text-center py-5 text-muted">
                             <i class="fa-solid fa-screwdriver-wrench fa-3x text-secondary opacity-25 mb-3 d-block"></i>
                             <h6 class="fw-bold">No hay equipos registrados con los filtros seleccionados</h6>
                             <p class="small mb-0">Puedes ingresar equipos externos de clientes usando el botón <strong>+ Equipo Externo</strong> o enviar celulares desde inventario y garantías.</p>
@@ -637,16 +653,15 @@
 <!-- MODAL INGRESAR EQUIPO EXTERNO DE CLIENTE -->
 <div class="modal fade" id="modalEquipoExterno" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header bg-primary text-white border-0 py-3">
+        <form method="POST" action="{{ url_for('support_bp.registrar_externo') }}" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="modal-header bg-primary text-white border-0 py-3 flex-shrink-0">
                 <h6 class="modal-title fw-bold">
                     <i class="fa-solid fa-mobile-screen-button me-2"></i> Ingresar Equipo Externo a Soporte Técnico
                 </h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <form method="POST" action="{{ url_for('support_bp.registrar_externo') }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <div class="modal-body p-4">
+            <div class="modal-body p-4" style="overflow-y: auto; -webkit-overflow-scrolling: touch;">
                     <div class="p-3 rounded-3 bg-light border mb-3">
                         <div class="fw-bold small text-primary text-uppercase mb-2"><i class="fa-solid fa-user me-1"></i> 1. Datos del Cliente</div>
                         <div class="row g-2">
@@ -782,7 +797,6 @@
             </form>
         </div>
     </div>
-</div>
 
 <!-- MODAL CATÁLOGO DE SERVICIOS TÉCNICOS -->
 <div class="modal fade" id="modalCatalogoServicios" tabindex="-1" aria-hidden="true">
@@ -963,6 +977,32 @@ function abrirModalEliminarServicio(id, equipo, imei) {
     
     const modal = new bootstrap.Modal(document.getElementById('modalEliminarServicio'));
     modal.show();
+}
+
+function actualizarBotonFacturarSoporte() {
+    const chks = Array.from(document.querySelectorAll('.chk-soporte-facturar:checked'));
+    const btn = document.getElementById('btnFacturarSeleccionados');
+    const countEl = document.getElementById('countSeleccionadosSoporte');
+    if (!btn || !countEl) return;
+    countEl.textContent = chks.length;
+    if (chks.length > 0) {
+        btn.classList.remove('d-none');
+    } else {
+        btn.classList.add('d-none');
+    }
+}
+
+function toggleTodosSoporteFacturar(master) {
+    document.querySelectorAll('.chk-soporte-facturar').forEach(chk => {
+        chk.checked = Boolean(master.checked);
+    });
+    actualizarBotonFacturarSoporte();
+}
+
+function facturarOrdenesSeleccionadas() {
+    const ids = Array.from(document.querySelectorAll('.chk-soporte-facturar:checked')).map(c => c.value);
+    if (!ids.length) return;
+    window.location.href = "{{ url_for('sales_bp.caja_visual') }}?support_ids=" + encodeURIComponent(ids.join(','));
 }
 </script>
 {% endblock %}

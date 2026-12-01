@@ -1720,10 +1720,21 @@ def caja_visual():
     ref_images_map = {r.modelo_celular: r.imagen for r in ReferenceImage.query.all()}
     servicios_catalogo = SupportServiceCatalog.query.filter_by(activo=True).order_by(SupportServiceCatalog.nombre.asc()).all()
 
-    prefill_support_order = None
-    support_id = request.args.get('support_id', type=int)
-    if support_id:
-        ts_ord = TechnicalService.query.get(support_id)
+    prefill_support_orders = []
+    support_ids_raw = []
+    support_id_single = request.args.get('support_id', type=int)
+    if support_id_single:
+        support_ids_raw.append(support_id_single)
+    support_ids_str = request.args.get('support_ids', '', type=str)
+    for part in support_ids_str.split(','):
+        part = part.strip()
+        if part.isdigit():
+            sid = int(part)
+            if sid not in support_ids_raw:
+                support_ids_raw.append(sid)
+
+    for sid in support_ids_raw:
+        ts_ord = TechnicalService.query.get(sid)
         if ts_ord and not ts_ord.sale_id:
             equipo_desc = f"{ts_ord.marca or ''} {ts_ord.modelo or ''}".strip()
             nombre_srv = f"Servicio Técnico: {ts_ord.tipo_arreglo}"
@@ -1731,7 +1742,7 @@ def caja_visual():
                 nombre_srv += f" - {equipo_desc}"
             if ts_ord.imei:
                 nombre_srv += f" (IMEI: {ts_ord.imei})"
-            prefill_support_order = {
+            prefill_support_orders.append({
                 'technical_service_id': ts_ord.id,
                 'service_catalog_id': ts_ord.service_catalog_id,
                 'nombre': nombre_srv,
@@ -1740,8 +1751,10 @@ def caja_visual():
                 'cliente_nombre': ts_ord.cliente_nombre or (ts_ord.garantia.cliente_nombre_display if ts_ord.garantia else ''),
                 'cliente_documento': ts_ord.cliente_documento or (ts_ord.garantia.cliente_documento_display if ts_ord.garantia else ''),
                 'cliente_telefono': ts_ord.cliente_telefono or (ts_ord.garantia.cliente_telefono_display if ts_ord.garantia else '')
-            }
-    
+            })
+
+    prefill_support_order = prefill_support_orders[0] if prefill_support_orders else None
+
     return render_template(
         'sales/caja_visual.html', 
         productos=productos, 
@@ -1751,6 +1764,7 @@ def caja_visual():
         combos_obsequio=combos_obsequio,
         servicios_catalogo=servicios_catalogo,
         prefill_support_order=prefill_support_order,
+        prefill_support_orders=prefill_support_orders,
         hoy=hoy_bogota.strftime('%Y-%m-%d'),
         turno_activo=turno_activo,
         sucursal_actual=sucursal_obj
