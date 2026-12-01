@@ -3235,12 +3235,16 @@ function eliminarRetomaActual() {
         const ordenesSoporteCargar = prefillSupportOrders.length ? prefillSupportOrders : (prefillSupportOrder ? [prefillSupportOrder] : []);
         ordenesSoporteCargar.forEach(ord => {
             addServiceToCart(ord);
-            if (!prefillSupportClient && ord.cliente_nombre) {
+            if (!prefillSupportClient && (ord.cliente_nombre || ord.cliente_documento || ord.cliente_telefono)) {
                 prefillSupportClient = {
-                    nombre: ord.cliente_nombre,
+                    nombre: ord.cliente_nombre || '',
                     documento: ord.cliente_documento || '',
                     telefono: ord.cliente_telefono || ''
                 };
+            } else if (prefillSupportClient) {
+                if (!prefillSupportClient.nombre && ord.cliente_nombre) prefillSupportClient.nombre = ord.cliente_nombre;
+                if (!prefillSupportClient.documento && ord.cliente_documento) prefillSupportClient.documento = ord.cliente_documento;
+                if (!prefillSupportClient.telefono && ord.cliente_telefono) prefillSupportClient.telefono = ord.cliente_telefono;
             }
         });
 

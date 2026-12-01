@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lifestore-app-v33';
+const CACHE_NAME = 'lifestore-app-v34';
 const ASSETS_TO_CACHE = [
     '/manifest.json',
     '/static/manifest.json',

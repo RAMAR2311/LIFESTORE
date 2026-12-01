@@ -169,19 +169,19 @@
                 <h6 class="fw-bold m-0 text-brand-black">
                     <i class="fa-solid fa-list-check text-primary me-2"></i> Órdenes de Soporte Técnico ({{ servicios|length }})
                 </h6>
-                <small class="text-muted">Marca varias órdenes del cliente para juntarlas en una sola factura.</small>
+                <small class="text-muted">Marca varias órdenes del <strong>mismo cliente</strong> para juntarlas en una sola factura.</small>
             </div>
             <button type="button" id="btnFacturarSeleccionados" onclick="facturarOrdenesSeleccionadas()"
                 class="btn btn-success btn-sm rounded-pill px-3 fw-bold shadow-sm d-none">
-                <i class="fa-solid fa-cash-register me-1"></i> Facturar Seleccionados (<span id="countSeleccionadosSoporte">0</span>)
+                <i class="fa-solid fa-cash-register me-1"></i> <span id="labelFacturarSeleccionados">Facturar Seleccionados (0)</span>
             </button>
         </div>
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0" style="font-size: 0.86rem;">
                 <thead class="bg-light text-nowrap">
                     <tr>
-                        <th class="ps-4" style="width: 36px;">
-                            <input type="checkbox" class="form-check-input" id="chkAllSoporteFacturar" onchange="toggleTodosSoporteFacturar(this)" title="Seleccionar todas las órdenes pendientes de cobro">
+                        <th class="ps-4 text-center" style="width: 36px;">
+                            <i class="fa-solid fa-layer-group text-muted" title="Selecciona órdenes del mismo cliente"></i>
                         </th>
                         <th>ORDEN / SEDE</th>
                         <th>ORIGEN &amp; CLIENTE</th>
@@ -195,11 +195,22 @@
                 </thead>
                 <tbody>
                     {% for s in servicios %}
+                    {% set cli_nom = s.cliente_nombre or (s.venta.cliente.nombre if (s.venta and s.venta.cliente) else (s.garantia.cliente_nombre_display if s.garantia else '')) %}
+                    {% set cli_doc = s.cliente_documento or (s.venta.cliente.documento if (s.venta and s.venta.cliente) else (s.garantia.cliente_documento_display if s.garantia else '')) %}
+                    {% set cli_tel = s.cliente_telefono or (s.venta.cliente.telefono if (s.venta and s.venta.cliente) else (s.garantia.cliente_telefono_display if s.garantia else '')) %}
                     {% set es_facturable = (not s.sale_id) and (s.origen == 'EXTERNO' or (s.precio_cliente and s.precio_cliente > 0)) %}
                     <tr>
-                        <td class="ps-4">
+                        <td class="ps-4 text-center">
                             {% if es_facturable %}
-                            <input type="checkbox" class="form-check-input chk-soporte-facturar" value="{{ s.id }}" data-monto="{{ (s.precio_cliente or 0)|float }}" onchange="actualizarBotonFacturarSoporte()" title="Incluir orden #{{ s.id }} en factura conjunta">
+                            <input type="checkbox" class="form-check-input chk-soporte-facturar"
+                                value="{{ s.id }}"
+                                data-monto="{{ (s.precio_cliente or 0)|float }}"
+                                data-client-doc="{{ (cli_doc or '')|trim|lower }}"
+                                data-client-name="{{ (cli_nom or '')|trim|lower }}"
+                                data-client-tel="{{ (cli_tel or '')|trim|replace(' ', '')|replace('-', '') }}"
+                                data-client-display="{{ cli_nom or 'Sin Cliente' }}"
+                                onchange="actualizarBotonFacturarSoporte()"
+                                title="Incluir orden #{{ s.id }} en factura conjunta">
                             {% endif %}
                         </td>
                         <!-- Ingreso & Sede -->
@@ -230,12 +241,15 @@
                                     <i class="fa-solid fa-shield-halved me-1"></i> Garantía #{{ s.warranty_id }}
                                 </span>
                             {% endif %}
-                            {% if s.cliente_nombre %}
-                            <div class="fw-semibold text-dark small mt-1">{{ s.cliente_nombre }}</div>
-                            {% if s.cliente_telefono %}
+                            {% if cli_nom %}
+                            <div class="fw-semibold text-dark small mt-1">{{ cli_nom }}</div>
+                            {% if cli_doc %}
+                            <div class="extra-small text-muted">CC: {{ cli_doc }}</div>
+                            {% endif %}
+                            {% if cli_tel %}
                             <div class="extra-small text-muted">
-                                <a href="https://wa.me/57{{ s.cliente_telefono|replace(' ', '')|replace('-', '') }}" target="_blank" class="text-decoration-none text-success fw-semibold">
-                                    <i class="fa-brands fa-whatsapp me-1"></i>{{ s.cliente_telefono }}
+                                <a href="https://wa.me/57{{ cli_tel|replace(' ', '')|replace('-', '') }}" target="_blank" class="text-decoration-none text-success fw-semibold">
+                                    <i class="fa-brands fa-whatsapp me-1"></i>{{ cli_tel }}
                                 </a>
                             </div>
                             {% endif %}
@@ -979,30 +993,70 @@ function abrirModalEliminarServicio(id, equipo, imei) {
     modal.show();
 }
 
-function actualizarBotonFacturarSoporte() {
-    const chks = Array.from(document.querySelectorAll('.chk-soporte-facturar:checked'));
-    const btn = document.getElementById('btnFacturarSeleccionados');
-    const countEl = document.getElementById('countSeleccionadosSoporte');
-    if (!btn || !countEl) return;
-    const total = chks.reduce((acc, el) => acc + (parseFloat(el.getAttribute('data-monto')) || 0), 0);
-    countEl.textContent = total > 0 ? `${chks.length} · ${formatCOPQuick(total)}` : `${chks.length}`;
-    if (chks.length > 0) {
-        btn.classList.remove('d-none');
-    } else {
-        btn.classList.add('d-none');
+function esMismoClienteSoporte(chkRef, chkCand) {
+    if (chkRef === chkCand) return true;
+    const docA = (chkRef.getAttribute('data-client-doc') || '').trim().toLowerCase();
+    const docB = (chkCand.getAttribute('data-client-doc') || '').trim().toLowerCase();
+    const nameA = (chkRef.getAttribute('data-client-name') || '').trim().toLowerCase();
+    const nameB = (chkCand.getAttribute('data-client-name') || '').trim().toLowerCase();
+    const telA = (chkRef.getAttribute('data-client-tel') || '').trim();
+    const telB = (chkCand.getAttribute('data-client-tel') || '').trim();
+
+    if ((!nameA && !docA) || (!nameB && !docB)) return false;
+    if (docA && docB) return docA === docB;
+    if (nameA && nameB && nameA === nameB) {
+        if (telA && telB) return telA === telB;
+        return true;
     }
+    return false;
 }
 
-function toggleTodosSoporteFacturar(master) {
-    document.querySelectorAll('.chk-soporte-facturar').forEach(chk => {
-        chk.checked = Boolean(master.checked);
+function actualizarBotonFacturarSoporte() {
+    const todosChks = Array.from(document.querySelectorAll('.chk-soporte-facturar'));
+    const chks = todosChks.filter(c => c.checked);
+    const btn = document.getElementById('btnFacturarSeleccionados');
+    const labelEl = document.getElementById('labelFacturarSeleccionados');
+    if (!btn || !labelEl) return;
+
+    if (chks.length === 0) {
+        todosChks.forEach(c => {
+            c.disabled = false;
+            const tr = c.closest('tr');
+            if (tr) tr.classList.remove('opacity-50');
+            c.title = `Incluir orden #${c.value} en factura conjunta`;
+        });
+        btn.classList.add('d-none');
+        return;
+    }
+
+    const ref = chks[0];
+    todosChks.forEach(c => {
+        const mismo = esMismoClienteSoporte(ref, c);
+        c.disabled = !mismo && !c.checked;
+        const tr = c.closest('tr');
+        if (tr) tr.classList.toggle('opacity-50', !mismo && !c.checked);
+        c.title = mismo
+            ? `Incluir orden #${c.value} en factura conjunta`
+            : 'Solo puedes seleccionar órdenes del mismo cliente';
     });
-    actualizarBotonFacturarSoporte();
+
+    const total = chks.reduce((acc, el) => acc + (parseFloat(el.getAttribute('data-monto')) || 0), 0);
+    const cliNom = ref.getAttribute('data-client-display') || 'Cliente';
+    labelEl.textContent = total > 0
+        ? `Facturar · ${cliNom} (${chks.length} · ${formatCOPQuick(total)})`
+        : `Facturar · ${cliNom} (${chks.length})`;
+    btn.classList.remove('d-none');
 }
 
 function facturarOrdenesSeleccionadas() {
-    const ids = Array.from(document.querySelectorAll('.chk-soporte-facturar:checked')).map(c => c.value);
-    if (!ids.length) return;
+    const chks = Array.from(document.querySelectorAll('.chk-soporte-facturar:checked'));
+    if (!chks.length) return;
+    const ref = chks[0];
+    if (chks.some(c => !esMismoClienteSoporte(ref, c))) {
+        alert('Solo puedes seleccionar órdenes que pertenezcan al mismo cliente.');
+        return;
+    }
+    const ids = chks.map(c => c.value);
     window.location.href = "{{ url_for('sales_bp.caja_visual') }}?support_ids=" + encodeURIComponent(ids.join(','));
 }
 </script>

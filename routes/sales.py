@@ -1784,7 +1784,39 @@ def caja_visual():
                 'cliente_telefono': ts_ord.cliente_telefono or (ts_ord.garantia.cliente_telefono_display if ts_ord.garantia else '')
             })
 
-    prefill_support_order = prefill_support_orders[0] if prefill_support_orders else None
+    if len(prefill_support_orders) > 1:
+        ref_ord = prefill_support_orders[0]
+        ref_doc = (ref_ord.get('cliente_documento') or '').strip().lower()
+        ref_nom = (ref_ord.get('cliente_nombre') or '').strip().lower()
+        ref_tel = (ref_ord.get('cliente_telefono') or '').strip().replace(' ', '').replace('-', '')
+        for ord_chk in prefill_support_orders[1:]:
+            o_doc = (ord_chk.get('cliente_documento') or '').strip().lower()
+            o_nom = (ord_chk.get('cliente_nombre') or '').strip().lower()
+            o_tel = (ord_chk.get('cliente_telefono') or '').strip().replace(' ', '').replace('-', '')
+            if (not ref_nom and not ref_doc) or (not o_nom and not o_doc):
+                flash('Solo puedes juntar en una factura órdenes de Soporte Técnico que tengan un cliente asociado.', 'warning')
+                return redirect(url_for('support_bp.index'))
+            if ref_doc and o_doc:
+                mismo = (ref_doc == o_doc)
+            elif ref_nom and o_nom and ref_nom == o_nom:
+                mismo = (ref_tel == o_tel) if (ref_tel and o_tel) else True
+            else:
+                mismo = False
+            if not mismo:
+                flash('Solo puedes juntar en una sola factura órdenes de Soporte Técnico que pertenezcan al mismo cliente.', 'warning')
+                return redirect(url_for('support_bp.index'))
+
+    prefill_support_order = None
+    if prefill_support_orders:
+        merged_cli = dict(prefill_support_orders[0])
+        for o in prefill_support_orders:
+            if not merged_cli.get('cliente_nombre') and o.get('cliente_nombre'):
+                merged_cli['cliente_nombre'] = o['cliente_nombre']
+            if not merged_cli.get('cliente_documento') and o.get('cliente_documento'):
+                merged_cli['cliente_documento'] = o['cliente_documento']
+            if not merged_cli.get('cliente_telefono') and o.get('cliente_telefono'):
+                merged_cli['cliente_telefono'] = o['cliente_telefono']
+        prefill_support_order = merged_cli
 
     return render_template(
         'sales/caja_visual.html', 
