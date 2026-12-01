@@ -140,9 +140,9 @@
                                                             <div class="input-group">
                                                                 <span class="input-group-text border-0 bg-light text-success fw-bold">$</span>
                                                                 {% if m.variante and m.variante.precio_sugerido %}
-                                                                    <input type="number" step="1" min="{{ "%.0f"|format((m.variante.precio_minimo or m.producto.precio_minimo)|float) }}" class="form-control bg-light border-0" name="precio_venta" value="{{ "%.0f"|format((m.variante.precio_sugerido or m.producto.precio_sugerido)|float) }}" required>
+                                                                    <input type="text" inputmode="numeric" class="form-control bg-light border-0 cop-miles-input" name="precio_venta" value="{{ "%.0f"|format((m.variante.precio_sugerido or m.producto.precio_sugerido)|float) }}" required>
                                                                 {% else %}
-                                                                    <input type="number" step="1" min="{{ "%.0f"|format(m.producto.precio_minimo) }}" class="form-control bg-light border-0" name="precio_venta" value="{{ "%.0f"|format(m.producto.precio_sugerido) }}" required>
+                                                                    <input type="text" inputmode="numeric" class="form-control bg-light border-0 cop-miles-input" name="precio_venta" value="{{ "%.0f"|format(m.producto.precio_sugerido) }}" required>
                                                                 {% endif %}
                                                             </div>
                                                         </div>

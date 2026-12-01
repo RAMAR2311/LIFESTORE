@@ -52,7 +52,7 @@
                 <div class="d-flex align-items-center justify-content-between">
                     <div>
                         <span class="text-muted extra-small text-uppercase fw-bold">Costo Total Compra</span>
-                        <h3 class="fw-bold text-success font-mono m-0">${{ '{:,.0f}'.format(total_costo) }}</h3>
+                        <h3 class="fw-bold text-success font-mono m-0">${{ (total_costo or 0)|cop }}</h3>
                     </div>
                     <div class="rounded-circle bg-success-subtle text-success p-3 d-flex align-items-center justify-content-center" style="width: 48px; height: 48px;">
                         <i class="fa-solid fa-dollar-sign fs-5"></i>
@@ -154,13 +154,13 @@
                                 {% endif %}
                             </td>
                             <td class="font-mono fw-bold text-dark">
-                                ${{ '{:,.0f}'.format(f.valor_retoma) }}
+                                ${{ (f.valor_retoma or 0)|cop }}
                             </td>
                             <td class="font-mono text-muted">
-                                ${{ '{:,.0f}'.format(f.precio_minimo) }}
+                                ${{ (f.precio_minimo or 0)|cop }}
                             </td>
                             <td class="font-mono fw-bold text-success">
-                                ${{ '{:,.0f}'.format(f.precio_sugerido) }}
+                                ${{ (f.precio_sugerido or 0)|cop }}
                             </td>
                             <td>
                                 {% if f.asesores_nombres %}

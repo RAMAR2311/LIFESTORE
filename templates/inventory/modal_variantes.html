@@ -29,7 +29,7 @@
                                     <label class="form-label small text-muted mb-1 fw-bold">P. Costo (Opcional)</label>
                                     <div class="input-group input-group-sm">
                                         <span class="input-group-text bg-light text-muted border-end-0">$</span>
-                                        <input type="number" step="1" name="precio_costo" class="form-control border-start-0 ps-0" placeholder="{{ "%.0f"|format(p.precio_costo) }}">
+                                        <input type="text" inputmode="numeric" name="precio_costo" class="form-control border-start-0 ps-0 cop-miles-input" placeholder="{{ (p.precio_costo or 0)|cop }}">
                                     </div>
                                 </div>
                                 {% endif %}
@@ -37,14 +37,14 @@
                                     <label class="form-label small text-muted mb-1 fw-bold">P. Mínimo (Opcional)</label>
                                     <div class="input-group input-group-sm">
                                         <span class="input-group-text bg-light text-muted border-end-0">$</span>
-                                        <input type="number" step="1" name="precio_minimo" class="form-control border-start-0 ps-0" placeholder="{{ "%.0f"|format(p.precio_minimo) }}">
+                                        <input type="text" inputmode="numeric" name="precio_minimo" class="form-control border-start-0 ps-0 cop-miles-input" placeholder="{{ (p.precio_minimo or 0)|cop }}">
                                     </div>
                                 </div>
                                 <div class="col-md-4">
                                     <label class="form-label small fw-bold mb-1" style="color: var(--brand-pink);">P. Sugerido (Opcional)</label>
                                     <div class="input-group input-group-sm">
                                         <span class="input-group-text bg-light text-muted border-end-0">$</span>
-                                        <input type="number" step="1" name="precio_sugerido" class="form-control border-start-0 ps-0 border-pink border-1" placeholder="{{ "%.0f"|format(p.precio_sugerido) }}">
+                                        <input type="text" inputmode="numeric" name="precio_sugerido" class="form-control border-start-0 ps-0 border-pink border-1 cop-miles-input" placeholder="{{ (p.precio_sugerido or 0)|cop }}">
                                     </div>
                                 </div>
                             </div>
@@ -92,7 +92,7 @@
                                         <label class="form-label text-muted mb-1" style="font-size: 0.65rem; letter-spacing: 0.5px;">COSTO REAL</label>
                                         <div class="input-group input-group-sm">
                                             <span class="input-group-text bg-transparent border-end-0 text-muted px-2">$</span>
-                                            <input type="number" step="1" name="precio_costo[]" class="form-control border-start-0 ps-0 text-secondary" value="{{ "%.0f"|format(v.precio_costo|float) if v.precio_costo else "%.0f"|format(p.precio_costo|float) }}">
+                                            <input type="text" inputmode="numeric" name="precio_costo[]" class="form-control border-start-0 ps-0 text-secondary cop-miles-input" value="{{ "%.0f"|format(v.precio_costo|float) if v.precio_costo else "%.0f"|format(p.precio_costo|float) }}">
                                         </div>
                                     </div>
                                     {% else %}
@@ -102,14 +102,14 @@
                                         <label class="form-label text-muted mb-1" style="font-size: 0.65rem; letter-spacing: 0.5px;">P. MÍNIMO DEV.</label>
                                         <div class="input-group input-group-sm">
                                             <span class="input-group-text bg-transparent border-end-0 text-muted px-2">$</span>
-                                            <input type="number" step="1" name="precio_minimo[]" class="form-control border-start-0 ps-0 text-secondary" value="{{ "%.0f"|format(v.precio_minimo|float) if v.precio_minimo else "%.0f"|format(p.precio_minimo|float) }}">
+                                            <input type="text" inputmode="numeric" name="precio_minimo[]" class="form-control border-start-0 ps-0 text-secondary cop-miles-input" value="{{ "%.0f"|format(v.precio_minimo|float) if v.precio_minimo else "%.0f"|format(p.precio_minimo|float) }}">
                                         </div>
                                     </div>
                                     <div class="col-4">
                                         <label class="form-label mb-1" style="font-size: 0.65rem; letter-spacing: 0.5px; color: var(--brand-pink);">P. SUGERIDO</label>
                                         <div class="input-group input-group-sm">
                                             <span class="input-group-text bg-transparent border-end-0 fw-bold px-2" style="color: var(--brand-pink);">$</span>
-                                            <input type="number" step="1" name="precio_sugerido[]" class="form-control border-start-0 ps-0 fw-bold border-pink border-1" value="{{ "%.0f"|format(v.precio_sugerido|float) if v.precio_sugerido else "%.0f"|format(p.precio_sugerido|float) }}">
+                                            <input type="text" inputmode="numeric" name="precio_sugerido[]" class="form-control border-start-0 ps-0 fw-bold border-pink border-1 cop-miles-input" value="{{ "%.0f"|format(v.precio_sugerido|float) if v.precio_sugerido else "%.0f"|format(p.precio_sugerido|float) }}">
                                         </div>
                                     </div>
                                 </div>

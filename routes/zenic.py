@@ -56,9 +56,9 @@ def admin_required(f):
 
 # ── Utilidades ───────────────────────────────────────────────────────────────
 def _cop(valor) -> str:
-    """Formatea un número como pesos colombianos."""
+    """Formatea un número como pesos colombianos con puntos de mil."""
     try:
-        return f"${float(valor or 0):,.0f}"
+        return f"${float(valor or 0):,.0f}".replace(",", ".")
     except (TypeError, ValueError):
         return "$0"
 

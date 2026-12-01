@@ -166,8 +166,8 @@ def create_app():
         if value is None:
             return "0"
         try:
-            # Formateo a moneda colombiana (separador de miles con coma, como pidió el usuario)
-            return "{:,.0f}".format(float(value))
+            # Formateo a moneda colombiana con puntos de mil (ej. 100.000)
+            return "{:,.0f}".format(float(value)).replace(",", ".")
         except (ValueError, TypeError):
             return value
 

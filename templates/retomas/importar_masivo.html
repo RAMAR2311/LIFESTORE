@@ -231,7 +231,7 @@
                                 {{ b.total_equipos }} uds
                             </td>
                             <td class="small font-mono fw-bold text-dark">
-                                ${{ '{:,.0f}'.format(b.total_costo) }}
+                                ${{ (b.total_costo or 0)|cop }}
                             </td>
                             <td>
                                 {% if b.estado == 'COMPLETADO' %}

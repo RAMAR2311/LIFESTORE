@@ -1373,7 +1373,7 @@ def venta():
             return redirect(url_for('celulares_bp.venta'))
             
         if precio_venta_final < float(celular.precio_minimo) and current_user.rol != 'admin':
-            flash(f'El precio de venta no puede ser menor al mínimo permitido (${celular.precio_minimo:,.2f}).', 'danger')
+            flash(f'El precio de venta no puede ser menor al mínimo permitido (${float(celular.precio_minimo or 0):,.0f}).'.replace(',', '.'), 'danger')
             return redirect(url_for('celulares_bp.venta'))
             
         # Crear la Venta General (Se registrará en cajas)

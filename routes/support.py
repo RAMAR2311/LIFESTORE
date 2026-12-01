@@ -333,7 +333,7 @@ def crear_servicio_catalogo():
     AuditLog.registrar(
         action='CREAR_SERVICIO_SOPORTE',
         user_id=current_user.id,
-        motivo=f'Creación servicio "{nombre}" (Costo: ${costo_base:,.0f} / Precio: ${precio_sugerido:,.0f})',
+        motivo=f'Creación servicio "{nombre}" (Costo: ${costo_base:,.0f} / Precio: ${precio_sugerido:,.0f})'.replace(',', '.'),
         target_id=nuevo_srv.id,
         target_type='SUPPORT_SERVICE_CATALOG'
     )
@@ -701,7 +701,7 @@ def actualizar_estado(id):
                     ret.producto_generado.precio_costo = ret.valor_retoma + total_arreglos
                 taller_n = servicio.technician.nombre if servicio.technician else 'Taller Técnico'
                 fecha_hoy_str = datetime.now().strftime('%d/%m/%Y')
-                ret.observaciones = f"[{nuevo_estado} EN TALLER {fecha_hoy_str}]: Retornó de {taller_n}. Costo reparación: ${costo_rep_dec:,.0f} (Total arreglos: ${total_arreglos:,.0f}) | Solución: {solucion or 'Listo para inventario'}. " + (ret.observaciones or '')
+                ret.observaciones = f"[{nuevo_estado} EN TALLER {fecha_hoy_str}]: Retornó de {taller_n}. Costo reparación: ${costo_rep_dec:,.0f} (Total arreglos: ${total_arreglos:,.0f}) | Solución: {solucion or 'Listo para inventario'}. ".replace(',', '.') + (ret.observaciones or '')
             elif nuevo_estado == 'NO_REPARABLE':
                 if not ret.soporte_activo and ret.estado != 'aprobado':
                     ret.estado = 'en_evaluacion'

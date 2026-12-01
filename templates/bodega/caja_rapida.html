@@ -197,7 +197,7 @@
     }
     function formatCOP(val) {
         if (!val && val !== 0) return '';
-        return Math.round(val).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        return Math.round(val).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
     }
 
     // Buscador de productos
@@ -301,7 +301,7 @@
     }
 
     function updateCartItemPrice(index, newPrice) {
-        let val = parseFloat(newPrice);
+        let val = (window.parseCOP ? window.parseCOP(newPrice) : parseFloat(String(newPrice || '').replace(/\./g, '')));
         if (isNaN(val) || val < 0) val = 0;
         
         let item = carrito[index];
@@ -393,7 +393,7 @@
                     </div>
                     <div class="input-group input-group-sm flex-grow-1" style="max-width: 140px;">
                         <span class="input-group-text bg-light text-muted border-0 px-2">$</span>
-                        <input type="number" class="form-control text-end fw-bold border-0 bg-light px-2 text-brand-black" value="${Math.round(item.precio_final)}" onchange="updateCartItemPrice(${index}, this.value)" ${precioInputState}>
+                        <input type="text" inputmode="numeric" class="form-control text-end fw-bold border-0 bg-light px-2 text-brand-black cop-miles-input" value="${Math.round(item.precio_final)}" onchange="updateCartItemPrice(${index}, this.value)" ${precioInputState}>
                     </div>
                 </div>
             `;

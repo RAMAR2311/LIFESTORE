@@ -2614,17 +2614,88 @@
     <script>
         function formatCOP(val) {
             if (!val && val !== 0) return '';
-            return Math.round(val).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+            const n = Math.round(Number(val) || 0);
+            const sign = n < 0 ? '-' : '';
+            return sign + Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+        }
+
+        function parseCOP(val) {
+            if (typeof val === 'number') return isNaN(val) ? 0 : val;
+            const s = String(val || '').trim();
+            if (!s) return 0;
+            const clean = s.replace(/\$/g, '').replace(/\./g, '').replace(/,/g, '.').replace(/[^\d.-]/g, '');
+            const n = parseFloat(clean);
+            return isNaN(n) ? 0 : n;
         }
 
         function formatInputCOP(input) {
-            let raw = input.value.replace(/\D/g, '');
-            if (raw) {
-                input.value = parseInt(raw, 10).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+            if (!input) return;
+            const s = String(input.value || '').trim();
+            if (!s) {
+                input.value = '';
+                return;
+            }
+            const raw = s.replace(/\D/g, '');
+            if (raw !== '') {
+                input.value = parseInt(raw, 10).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
             } else {
                 input.value = '';
             }
         }
+
+        function initCopMilesInputs(root) {
+            const scope = root && root.querySelectorAll ? root : document;
+            scope.querySelectorAll('input.cop-miles-input').forEach(el => {
+                if (el.value !== '') {
+                    formatInputCOP(el);
+                }
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            initCopMilesInputs(document);
+            const obs = new MutationObserver(function (mutations) {
+                for (const m of mutations) {
+                    m.addedNodes.forEach(node => {
+                        if (node.nodeType === 1) {
+                            if (node.matches && node.matches('input.cop-miles-input')) {
+                                if (node.value !== '') formatInputCOP(node);
+                            } else if (node.querySelectorAll) {
+                                initCopMilesInputs(node);
+                            }
+                        }
+                    });
+                }
+            });
+            obs.observe(document.body, { childList: true, subtree: true });
+        });
+
+        document.addEventListener('input', function (e) {
+            if (e.target && e.target.classList && e.target.classList.contains('cop-miles-input')) {
+                formatInputCOP(e.target);
+            }
+        });
+
+        document.addEventListener('change', function (e) {
+            if (e.target && e.target.classList && e.target.classList.contains('cop-miles-input')) {
+                formatInputCOP(e.target);
+            }
+        });
+
+        // Antes de enviar un formulario HTML, remover puntos de mil para que el backend reciba números limpios
+        document.addEventListener('submit', function (e) {
+            if (e.defaultPrevented || !e.target || !e.target.querySelectorAll) return;
+            e.target.querySelectorAll('input.cop-miles-input').forEach(el => {
+                if (el.value) {
+                    el.value = el.value.replace(/\$/g, '').replace(/\./g, '').replace(/,/g, '.').trim();
+                }
+            });
+        });
+
+        window.formatCOP = formatCOP;
+        window.parseCOP = parseCOP;
+        window.formatInputCOP = formatInputCOP;
+        window.initCopMilesInputs = initCopMilesInputs;
 
         // FIX GLOBAL BOOTSTRAP MODALS PWA & MOBILE (Evita solapamiento de backdrop o bloqueo de clics en iOS/Android)
         document.addEventListener('show.bs.modal', function (event) {

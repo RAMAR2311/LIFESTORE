@@ -450,21 +450,21 @@
                                                 <label class="form-label small fw-bold text-muted">Precio de Costo ($ COP) *</label>
                                                 <div class="input-group input-group-sm">
                                                     <span class="input-group-text">$</span>
-                                                    <input type="number" step="1000" name="costo_entrada" class="form-control" value="{{ "%.0f"|format(c.costo_salida|float) if c.costo_salida else '0' }}" required>
+                                                    <input type="text" inputmode="numeric" name="costo_entrada" class="form-control cop-miles-input" value="{{ "%.0f"|format(c.costo_salida|float) if c.costo_salida else '0' }}" required>
                                                 </div>
                                             </div>
                                             <div class="col-md-4">
                                                 <label class="form-label small fw-bold text-muted">Precio Mínimo ($ COP) *</label>
                                                 <div class="input-group input-group-sm">
                                                     <span class="input-group-text">$</span>
-                                                    <input type="number" step="1000" name="precio_minimo_entrada" class="form-control" placeholder="0" required>
+                                                    <input type="text" inputmode="numeric" name="precio_minimo_entrada" class="form-control cop-miles-input" placeholder="0" required>
                                                 </div>
                                             </div>
                                             <div class="col-md-4">
                                                 <label class="form-label small fw-bold text-muted">Precio Sugerido ($ COP) *</label>
                                                 <div class="input-group input-group-sm">
                                                     <span class="input-group-text">$</span>
-                                                    <input type="number" step="1000" name="precio_sugerido_entrada" class="form-control" placeholder="0" required>
+                                                    <input type="text" inputmode="numeric" name="precio_sugerido_entrada" class="form-control cop-miles-input" placeholder="0" required>
                                                 </div>
                                             </div>
                                             <div class="col-md-6 mt-2">
@@ -1142,15 +1142,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="row g-2 mb-2">
                         <div class="col-4">
                             <label class="form-label small fw-bold">Costo Pactado ($)</label>
-                            <input type="number" name="costo_entrada" class="form-control form-control-sm" placeholder="0" required>
+                            <input type="text" inputmode="numeric" name="costo_entrada" class="form-control form-control-sm cop-miles-input" placeholder="0" required>
                         </div>
                         <div class="col-4">
                             <label class="form-label small fw-bold">Precio Mínimo ($)</label>
-                            <input type="number" name="precio_minimo_entrada" class="form-control form-control-sm" placeholder="0" required>
+                            <input type="text" inputmode="numeric" name="precio_minimo_entrada" class="form-control form-control-sm cop-miles-input" placeholder="0" required>
                         </div>
                         <div class="col-4">
                             <label class="form-label small fw-bold">Precio Sugerido ($)</label>
-                            <input type="number" name="precio_sugerido_entrada" class="form-control form-control-sm" placeholder="0" required>
+                            <input type="text" inputmode="numeric" name="precio_sugerido_entrada" class="form-control form-control-sm cop-miles-input" placeholder="0" required>
                         </div>
                     </div>
 

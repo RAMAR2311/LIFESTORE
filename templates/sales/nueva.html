@@ -826,7 +826,7 @@
             return;
         }
         if (campo === 'monto') {
-            pagosMixtos[index].monto = parseFloat(valor) || 0;
+            pagosMixtos[index].monto = (window.parseCOP ? window.parseCOP(valor) : parseFloat(String(valor || '').replace(/\./g, ''))) || 0;
         }
         if (campo === 'provider_id') {
             pagosMixtos[index].provider_id = valor ? parseInt(valor) : null;
@@ -958,9 +958,8 @@
                     </select>
                     <div class="input-group input-group-sm" style="flex: 1;">
                         <span class="input-group-text bg-light border-0">$</span>
-                        <input type="number" class="form-control border-0 shadow-sm text-end" placeholder="Monto" value="${pago.monto > 0 ? Math.round(pago.monto) : ''}" 
-                               oninput="actualizarPagoParcial(${index}, 'monto', this.value)" 
-                               step="1" min="0">
+                        <input type="text" inputmode="numeric" class="form-control border-0 shadow-sm text-end cop-miles-input" placeholder="Monto" value="${pago.monto > 0 ? Math.round(pago.monto) : ''}" 
+                               oninput="actualizarPagoParcial(${index}, 'monto', this.value)">
                     </div>
                     <button type="button" class="btn btn-sm text-danger px-2" onclick="eliminarPagoParcial(${index})" title="Quitar este pago">
                         <i class="fa-solid fa-xmark"></i>
@@ -1096,7 +1095,7 @@
         }
 
         if (campo === 'precio_final') {
-            const nuevoPrecio = parseFloat(valor);
+            const nuevoPrecio = (window.parseCOP ? window.parseCOP(valor) : parseFloat(String(valor || '').replace(/\./g, ''))) || 0;
             item.precio_final = nuevoPrecio;
             
             // Regla de Negocio: Disparar aprobación inmediatamente si es muy bajo
@@ -1221,13 +1220,13 @@
                     ${item.es_manual ? `
                     <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light border-end-0">$</span>
-                        <input type="number" step="1" class="form-control text-end border-start-0 pe-2" value="${Math.round(item.precio_final)}" onchange="actualizarItem(${index}, 'precio_final', this.value)" ${precioInputState}>
+                        <input type="text" inputmode="numeric" class="form-control text-end border-start-0 pe-2 cop-miles-input" value="${Math.round(item.precio_final)}" onchange="actualizarItem(${index}, 'precio_final', this.value)" ${precioInputState}>
                     </div>
                     ${approvalBadgeHtml}
                     ` : `
                     <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light border-end-0">$</span>
-                        <input type="number" step="1" class="form-control text-end border-start-0 pe-2" value="${Math.round(item.precio_final)}" onchange="actualizarItem(${index}, 'precio_final', this.value)" ${precioInputState}>
+                        <input type="text" inputmode="numeric" class="form-control text-end border-start-0 pe-2 cop-miles-input" value="${Math.round(item.precio_final)}" onchange="actualizarItem(${index}, 'precio_final', this.value)" ${precioInputState}>
                         <button class="btn btn-outline-secondary dropdown-toggle dropdown-toggle-split" type="button" data-bs-toggle="dropdown" aria-expanded="false" ${precioInputState}>
                             <span class="visually-hidden">Opciones</span>
                         </button>

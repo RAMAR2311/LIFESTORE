@@ -2,12 +2,14 @@
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-    <h2 class="fw-bold text-brand-black m-0"><i class="fa-solid fa-shield-halved text-warning me-2"></i> Gestión de Garantías</h2>
+    <h2 class="fw-bold text-brand-black m-0"><i class="fa-solid fa-shield-halved text-warning me-2"></i> Gestión de
+        Garantías</h2>
     <div class="d-flex gap-2">
         <a href="{{ url_for('losses_bp.index') }}" class="btn btn-outline-danger rounded-pill px-4 fw-bold shadow-sm">
             <i class="fa-solid fa-heart-crack me-1"></i> Módulo de Pérdidas (Accesorios)
         </a>
-        <button type="button" class="btn btn-warning rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNuevaGarantia">
+        <button type="button" class="btn btn-warning rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal"
+            data-bs-target="#modalNuevaGarantia">
             <i class="fa-solid fa-plus me-1"></i> Registrar Garantía
         </button>
     </div>
@@ -20,25 +22,29 @@
 
 <div class="row g-3 mb-4">
     <div class="col-md-3 col-6">
-        <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100" style="background: linear-gradient(135deg, #ffffff, #f8fafc);">
+        <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100"
+            style="background: linear-gradient(135deg, #ffffff, #f8fafc);">
             <div class="fs-2 fw-bold text-brand-black">{{ total_gar }}</div>
             <div class="text-muted small fw-bold text-uppercase">Total Garantías</div>
         </div>
     </div>
     <div class="col-md-3 col-6">
-        <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100" style="background: linear-gradient(135deg, #ffffff, #fffbeb);">
+        <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100"
+            style="background: linear-gradient(135deg, #ffffff, #fffbeb);">
             <div class="fs-2 fw-bold text-warning-emphasis">{{ pend_gar }}</div>
             <div class="text-muted small fw-bold text-uppercase">Pendientes por Resolver</div>
         </div>
     </div>
     <div class="col-md-3 col-6">
-        <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100" style="background: linear-gradient(135deg, #ffffff, #eff6ff);">
+        <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100"
+            style="background: linear-gradient(135deg, #ffffff, #eff6ff);">
             <div class="fs-2 fw-bold text-primary">{{ cel_gar }}</div>
             <div class="text-muted small fw-bold text-uppercase">Equipos Celulares (Taller)</div>
         </div>
     </div>
     <div class="col-md-3 col-6">
-        <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100" style="background: linear-gradient(135deg, #ffffff, #fff5f5);">
+        <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100"
+            style="background: linear-gradient(135deg, #ffffff, #fff5f5);">
             <div class="fs-2 fw-bold text-danger">{{ acc_gar }}</div>
             <div class="text-muted small fw-bold text-uppercase">Accesorios (Reposición / Pérdida)</div>
         </div>
@@ -46,16 +52,22 @@
 </div>
 
 <div class="card card-custom p-0 shadow-sm border-0">
-    <div class="card-header bg-white border-bottom py-3 ps-4 pe-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div
+        class="card-header bg-white border-bottom py-3 ps-4 pe-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div>
             <h5 class="fw-bold m-0 text-brand-black">Historial de Garantías Registradas</h5>
-            <small class="text-muted">Los celulares se derivan a <strong>Soporte Técnico</strong>; los accesorios se envían a <strong>Pérdidas con Reposición de Stock</strong>.</small>
+            <small class="text-muted">Los celulares se derivan a <strong>Soporte Técnico</strong>; los accesorios se
+                envían a <strong>Pérdidas con Reposición de Stock</strong>.</small>
         </div>
         <div class="input-group shadow-sm rounded-pill border overflow-hidden" style="max-width: 420px;">
-            <span class="input-group-text bg-white border-0 text-muted ps-3"><i class="fa-solid fa-magnifying-glass"></i></span>
-            <input type="text" id="warrantySearchInput" class="form-control bg-white border-0 shadow-none ps-2 buscador-predictivo"
-                   placeholder="Buscar factura, cliente, artículo, IMEI o estado..." autocomplete="off">
-            <button class="btn btn-white bg-white border-0 text-muted pe-3" type="button" onclick="document.getElementById('warrantySearchInput').value=''; document.getElementById('warrantySearchInput').dispatchEvent(new Event('input'));" title="Limpiar">
+            <span class="input-group-text bg-white border-0 text-muted ps-3"><i
+                    class="fa-solid fa-magnifying-glass"></i></span>
+            <input type="text" id="warrantySearchInput"
+                class="form-control bg-white border-0 shadow-none ps-2 buscador-predictivo"
+                placeholder="Buscar factura, cliente, artículo, IMEI o estado..." autocomplete="off">
+            <button class="btn btn-white bg-white border-0 text-muted pe-3" type="button"
+                onclick="document.getElementById('warrantySearchInput').value=''; document.getElementById('warrantySearchInput').dispatchEvent(new Event('input'));"
+                title="Limpiar">
                 <i class="fa-solid fa-xmark"></i>
             </button>
         </div>
@@ -76,10 +88,13 @@
                 {% for w in warranties %}
                 <tr>
                     <td class="ps-3 text-start text-nowrap">
-                        <div class="fw-bold text-brand-black">#{{ w.id }} · {{ w.created_at.strftime('%d/%m/%Y') }}</div>
-                        <div class="extra-small text-muted">{{ w.created_at.strftime('%I:%M %p') }} · <span class="text-primary fw-semibold">{{ w.tiempo_transcurrido }}</span></div>
+                        <div class="fw-bold text-brand-black">#{{ w.id }} · {{ w.created_at.strftime('%d/%m/%Y') }}
+                        </div>
+                        <div class="extra-small text-muted">{{ w.created_at.strftime('%I:%M %p') }} · <span
+                                class="text-primary fw-semibold">{{ w.tiempo_transcurrido }}</span></div>
                         {% if w.branch %}
-                        <span class="badge bg-light text-dark border mt-1" style="font-size: 0.65rem;">📍 {{ w.branch.nombre }}</span>
+                        <span class="badge bg-light text-dark border mt-1" style="font-size: 0.65rem;">📍 {{
+                            w.branch.nombre }}</span>
                         {% endif %}
                     </td>
                     <td class="text-start text-nowrap">
@@ -87,7 +102,8 @@
                             <i class="fa-solid fa-file-invoice text-muted me-1"></i>
                             {{ w.factura_origen_display }}
                         </div>
-                        <div class="small fw-semibold text-secondary text-truncate" style="max-width: 145px;" title="{{ w.cliente_nombre_display }}">
+                        <div class="small fw-semibold text-secondary text-truncate" style="max-width: 145px;"
+                            title="{{ w.cliente_nombre_display }}">
                             {{ w.cliente_nombre_display }}
                         </div>
                         {% if w.cliente_documento_display %}
@@ -97,43 +113,56 @@
                     <td class="text-start" style="min-width: 210px; max-width: 270px;">
                         <div class="d-flex align-items-center flex-wrap gap-1 mb-1">
                             {% if w.es_celular %}
-                                <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-2 py-0" style="font-size: 0.66rem;">
-                                    <i class="fa-solid fa-mobile-screen-button me-1"></i>CELULAR
-                                </span>
+                            <span
+                                class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle px-2 py-0"
+                                style="font-size: 0.66rem;">
+                                <i class="fa-solid fa-mobile-screen-button me-1"></i>CELULAR
+                            </span>
                             {% else %}
-                                <span class="badge rounded-pill bg-warning-subtle text-dark border border-warning px-2 py-0" style="font-size: 0.66rem;">
-                                    <i class="fa-solid fa-plug me-1"></i>ACCESORIO
-                                </span>
+                            <span class="badge rounded-pill bg-warning-subtle text-dark border border-warning px-2 py-0"
+                                style="font-size: 0.66rem;">
+                                <i class="fa-solid fa-plug me-1"></i>ACCESORIO
+                            </span>
                             {% endif %}
                             {% if w.product and w.product.sku %}
-                                <span class="badge bg-light text-secondary border font-mono" style="font-size: 0.66rem;">{{ w.product.sku }}</span>
+                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 0.66rem;">{{
+                                w.product.sku }}</span>
                             {% endif %}
                             {% if w.imei_display %}
-                                <span class="badge bg-dark text-white font-mono" style="font-size: 0.66rem;">IMEI: {{ w.imei_display }}</span>
+                            <span class="badge bg-dark text-white font-mono" style="font-size: 0.66rem;">IMEI: {{
+                                w.imei_display }}</span>
                             {% endif %}
                         </div>
                         <div class="fw-bold text-brand-black text-wrap" style="line-height: 1.2; font-size: 0.84rem;">
                             {{ w.product.nombre if w.product else w.nombre_manual }}
                             {% if w.variant %}
-                                <span class="badge bg-secondary-subtle text-dark border ms-1">{{ w.variant.nombre_variante }}</span>
+                            <span class="badge bg-secondary-subtle text-dark border ms-1">{{ w.variant.nombre_variante
+                                }}</span>
                             {% endif %}
                         </div>
                         <div class="text-muted small mt-1 text-wrap" style="font-size: 0.75rem; line-height: 1.2;">
-                            <i class="fa-solid fa-triangle-exclamation text-warning me-1"></i>{{ w.motivo_reportado or w.reason }}
+                            <i class="fa-solid fa-triangle-exclamation text-warning me-1"></i>{{ w.motivo_reportado or
+                            w.reason }}
                         </div>
                         {% if w.replacement_product %}
                         <div class="d-flex align-items-center flex-wrap gap-1 mt-1">
-                            <span class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle fw-semibold text-truncate"
-                                  style="font-size: 0.68rem; max-width: 245px;"
-                                  title="Cambio Entregado: {{ w.replacement_product.nombre }} (IMEI: {{ w.replacement_product.imei or w.replacement_product.sku }})">
-                                <i class="fa-solid fa-rotate me-1"></i>{{ w.replacement_product.modelo_celular or w.replacement_product.nombre }} · {{ w.replacement_product.imei or w.replacement_product.sku }}
+                            <span
+                                class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle fw-semibold text-truncate"
+                                style="font-size: 0.68rem; max-width: 245px;"
+                                title="Cambio Entregado: {{ w.replacement_product.nombre }} (IMEI: {{ w.replacement_product.imei or w.replacement_product.sku }})">
+                                <i class="fa-solid fa-rotate me-1"></i>{{ w.replacement_product.modelo_celular or
+                                w.replacement_product.nombre }} · {{ w.replacement_product.imei or
+                                w.replacement_product.sku }}
                             </span>
                             {% if w.cambio_sale_id %}
-                            <a href="{{ url_for('sales_bp.imprimir_ticket', sale_id=w.cambio_sale_id) }}" target="_blank"
-                               class="badge rounded-pill bg-success text-white text-decoration-none fw-bold shadow-sm"
-                               style="font-size: 0.66rem;"
-                               title="Ver Factura del Excedente (${{ w.excedente_cobrado|cop|replace(',', '.') }})">
-                                <i class="fa-solid fa-receipt me-1"></i>{{ w.cambio_sale.numero_factura if (w.cambio_sale and w.cambio_sale.numero_factura) else ('#' ~ w.cambio_sale_id) }} (+${{ w.excedente_cobrado|cop|replace(',', '.') }})
+                            <a href="{{ url_for('sales_bp.imprimir_ticket', sale_id=w.cambio_sale_id) }}"
+                                target="_blank"
+                                class="badge rounded-pill bg-success text-white text-decoration-none fw-bold shadow-sm"
+                                style="font-size: 0.66rem;"
+                                title="Ver Factura del Excedente (${{ w.excedente_cobrado|cop|replace(',', '.') }})">
+                                <i class="fa-solid fa-receipt me-1"></i>{{ w.cambio_sale.numero_factura if
+                                (w.cambio_sale and w.cambio_sale.numero_factura) else ('#' ~ w.cambio_sale_id) }} (+${{
+                                w.excedente_cobrado|cop|replace(',', '.') }})
                             </a>
                             {% endif %}
                         </div>
@@ -141,200 +170,216 @@
                     </td>
                     <td class="text-start text-nowrap">
                         <div class="d-flex flex-column gap-1">
-                            <span class="badge bg-light text-dark border text-start fw-normal px-2 py-0.5" style="font-size: 0.7rem;">
-                                <i class="fa-solid fa-user-shield text-primary me-1"></i> Recibió: <strong>{{ w.recibido_por.nombre if w.recibido_por else 'Tienda' }}</strong>
+                            <span class="badge bg-light text-dark border text-start fw-normal px-2 py-0.5"
+                                style="font-size: 0.7rem;">
+                                <i class="fa-solid fa-user-shield text-primary me-1"></i> Recibió: <strong>{{
+                                    w.recibido_por.nombre if w.recibido_por else 'Tienda' }}</strong>
                             </span>
                             {% if w.asesor %}
-                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle text-start fw-normal px-2 py-0.5" style="font-size: 0.7rem;">
+                            <span
+                                class="badge bg-primary-subtle text-primary border border-primary-subtle text-start fw-normal px-2 py-0.5"
+                                style="font-size: 0.7rem;">
                                 <i class="fa-solid fa-user-tie me-1"></i> Asesor: <strong>{{ w.asesor.nombre }}</strong>
                             </span>
                             {% endif %}
                             {% if w.entregado_por %}
-                            <span class="badge bg-success-subtle text-success border border-success-subtle text-start fw-normal px-2 py-0.5" style="font-size: 0.7rem;">
-                                <i class="fa-solid fa-circle-check me-1"></i> Resolvió: <strong>{{ w.entregado_por.nombre }}</strong>
+                            <span
+                                class="badge bg-success-subtle text-success border border-success-subtle text-start fw-normal px-2 py-0.5"
+                                style="font-size: 0.7rem;">
+                                <i class="fa-solid fa-circle-check me-1"></i> Resolvió: <strong>{{
+                                    w.entregado_por.nombre }}</strong>
                             </span>
                             {% endif %}
                         </div>
                     </td>
                     <td class="text-nowrap">
                         {% set estado = w.estado_actual %}
-                        {% if w.replacement_product_id or w.resolution in ['Repuesto (Pérdida)', 'Entregada', 'Cambio Entregado', 'Resuelto'] or 'Repuesto' in estado %}
-                            <span class="badge rounded-pill {% if w.replacement_product_id or w.resolution == 'Cambio Entregado' %}bg-primary{% else %}bg-success{% endif %} text-white fw-bold shadow-sm d-inline-flex align-items-center gap-1"
-                                  style="font-size: 0.74rem; padding: 0.35rem 0.75rem;"
-                                  title="Estado cerrado y bloqueado">
-                                <i class="fa-solid {% if w.replacement_product_id or w.resolution == 'Cambio Entregado' %}fa-rotate{% else %}fa-lock{% endif %}" style="font-size: 0.68rem;"></i>
-                                <span>{{ 'Cambio Entregado' if w.replacement_product_id else estado }}</span>
+                        {% if w.replacement_product_id or w.resolution in ['Repuesto (Pérdida)', 'Entregada', 'Cambio
+                        Entregado', 'Resuelto'] or 'Repuesto' in estado %}
+                        <span
+                            class="badge rounded-pill {% if w.replacement_product_id or w.resolution == 'Cambio Entregado' %}bg-primary{% else %}bg-success{% endif %} text-white fw-bold shadow-sm d-inline-flex align-items-center gap-1"
+                            style="font-size: 0.74rem; padding: 0.35rem 0.75rem;" title="Estado cerrado y bloqueado">
+                            <i class="fa-solid {% if w.replacement_product_id or w.resolution == 'Cambio Entregado' %}fa-rotate{% else %}fa-lock{% endif %}"
+                                style="font-size: 0.68rem;"></i>
+                            <span>{{ 'Cambio Entregado' if w.replacement_product_id else estado }}</span>
+                        </span>
+                        {% if w.es_celular or w.replacement_product_id %}
+                        {% set est_rec = w.estado_equipo_recibido or 'PENDIENTE' %}
+                        <div class="mt-1">
+                            {% if est_rec == 'EN_INVENTARIO' %}
+                            <span
+                                class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5"
+                                style="font-size: 0.68rem;">
+                                <i class="fa-solid fa-boxes-stacked me-1"></i> Recibido: En Inventario
                             </span>
-                            {% if w.es_celular or w.replacement_product_id %}
-                                {% set est_rec = w.estado_equipo_recibido or 'PENDIENTE' %}
-                                <div class="mt-1">
-                                    {% if est_rec == 'EN_INVENTARIO' %}
-                                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">
-                                            <i class="fa-solid fa-boxes-stacked me-1"></i> Recibido: En Inventario
-                                        </span>
-                                    {% elif est_rec == 'EN_TALLER' %}
-                                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">
-                                            <i class="fa-solid fa-screwdriver-wrench me-1"></i> Recibido: En Taller
-                                        </span>
-                                    {% elif est_rec == 'NO_REPARABLE' %}
-                                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">
-                                            <i class="fa-solid fa-ban me-1"></i> Recibido: Dado de Baja
-                                        </span>
-                                    {% else %}
-                                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-0.5" style="font-size: 0.68rem;">
-                                            <i class="fa-solid fa-clock me-1"></i> Recibido: Pendiente
-                                        </span>
-                                    {% endif %}
-                                </div>
+                            {% elif est_rec == 'EN_TALLER' %}
+                            <span
+                                class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill px-2 py-0.5"
+                                style="font-size: 0.68rem;">
+                                <i class="fa-solid fa-screwdriver-wrench me-1"></i> Recibido: En Taller
+                            </span>
+                            {% elif est_rec == 'NO_REPARABLE' %}
+                            <span
+                                class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-0.5"
+                                style="font-size: 0.68rem;">
+                                <i class="fa-solid fa-ban me-1"></i> Recibido: Dado de Baja
+                            </span>
+                            {% else %}
+                            <span
+                                class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-0.5"
+                                style="font-size: 0.68rem;">
+                                <i class="fa-solid fa-clock me-1"></i> Recibido: Pendiente
+                            </span>
                             {% endif %}
+                        </div>
+                        {% endif %}
                         {% else %}
-                            <div class="dropdown d-inline-block">
-                                <button class="btn btn-sm dropdown-toggle rounded-pill fw-bold text-nowrap
+                        <div class="dropdown d-inline-block">
+                            <button class="btn btn-sm dropdown-toggle rounded-pill fw-bold text-nowrap
                                     {% if estado == 'Pendiente' %}btn-warning text-dark
                                     {% elif estado == 'En Revisión' %}btn-info text-dark
                                     {% elif estado in ['Demorado', 'Rechazado', 'Rechazada'] %}btn-danger
-                                    {% else %}btn-secondary{% endif %}" 
-                                    style="font-size: 0.74rem; padding: 0.22rem 0.65rem;"
-                                    type="button" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false">
-                                    {{ estado }}
-                                </button>
-                                <ul class="dropdown-menu shadow-sm border-0">
-                                    <li><a class="dropdown-item fw-bold text-warning small" href="#" onclick="updateWarrantyStatus({{ w.id }}, 'Pendiente')"><i class="fa-solid fa-clock me-2"></i> Pendiente</a></li>
-                                    <li><a class="dropdown-item fw-bold text-info small" href="#" onclick="updateWarrantyStatus({{ w.id }}, 'En Revisión')"><i class="fa-solid fa-magnifying-glass me-2"></i> En Revisión</a></li>
-                                    <li><a class="dropdown-item fw-bold text-success small" href="#" onclick="updateWarrantyStatus({{ w.id }}, 'Resuelto')"><i class="fa-solid fa-check-circle me-2"></i> Resuelto</a></li>
-                                    <li><a class="dropdown-item fw-bold text-danger small" href="#" onclick="updateWarrantyStatus({{ w.id }}, 'Rechazado')"><i class="fa-solid fa-xmark me-2"></i> Rechazado</a></li>
-                                </ul>
-                            </div>
+                                    {% else %}btn-secondary{% endif %}"
+                                style="font-size: 0.74rem; padding: 0.22rem 0.65rem;" type="button"
+                                data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false">
+                                {{ estado }}
+                            </button>
+                            <ul class="dropdown-menu shadow-sm border-0">
+                                <li><a class="dropdown-item fw-bold text-warning small" href="#"
+                                        onclick="updateWarrantyStatus({{ w.id }}, 'Pendiente')"><i
+                                            class="fa-solid fa-clock me-2"></i> Pendiente</a></li>
+                                <li><a class="dropdown-item fw-bold text-info small" href="#"
+                                        onclick="updateWarrantyStatus({{ w.id }}, 'En Revisión')"><i
+                                            class="fa-solid fa-magnifying-glass me-2"></i> En Revisión</a></li>
+                                <li><a class="dropdown-item fw-bold text-success small" href="#"
+                                        onclick="updateWarrantyStatus({{ w.id }}, 'Resuelto')"><i
+                                            class="fa-solid fa-check-circle me-2"></i> Resuelto</a></li>
+                                <li><a class="dropdown-item fw-bold text-danger small" href="#"
+                                        onclick="updateWarrantyStatus({{ w.id }}, 'Rechazado')"><i
+                                            class="fa-solid fa-xmark me-2"></i> Rechazado</a></li>
+                            </ul>
+                        </div>
                         {% endif %}
                     </td>
                     <td class="text-end pe-3 text-nowrap">
                         <div class="d-inline-flex align-items-center justify-content-end gap-1 flex-nowrap">
-                            {% if not w.replacement_product_id and w.resolution not in ['Entregada', 'Repuesto (Pérdida)', 'Cambio Entregado'] %}
-                                {% if w.es_celular %}
-                                    <!-- CELULAR: Botones simétricos y compactos (Cambio | Taller) -->
-                                    <button type="button"
-                                            class="btn btn-sm btn-dark rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
-                                            style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px; min-width: 74px;"
-                                            data-warranty-id="{{ w.id }}"
-                                            data-es-celular="1"
-                                            data-sale-id="{{ w.sale_id or '' }}"
-                                            data-numero-factura="{{ w.factura_origen_display }}"
-                                            data-cliente="{{ w.cliente_nombre_display }}"
-                                            data-product-id="{{ w.product_id or '' }}"
-                                            data-branch-id="{{ (w.sale.branch_id if (w.sale and w.sale.branch_id) else w.branch_id) or '' }}"
-                                            data-branch-nombre="{{ w.sale.branch.nombre if (w.sale and w.sale.branch) else (w.branch.nombre if w.branch else 'Local Actual') }}"
-                                            data-asesor-id="{{ w.asesor_id or (w.sale.asesor_id if w.sale else '') }}"
-                                            data-asesor-nombre="{{ w.asesor.nombre if w.asesor else (w.sale.asesor.nombre if (w.sale and w.sale.asesor) else 'Turno Actual') }}"
-                                            data-nombre="{{ w.product.nombre if w.product else (w.nombre_manual or 'Equipo en Garantía') }}"
-                                            data-imei="{{ w.imei_display or '' }}"
-                                            data-precio-original="{{ (w.product.precio_sugerido if w.product else 0)|float }}"
-                                            data-falla="{{ w.motivo_reportado or w.reason }}"
-                                            onclick="abrirModalDarCambioGarantia(this)"
-                                            title="Entregar Equipo de Cambio (Reemplazo) o Upgrade">
-                                        <i class="fa-solid fa-rotate" style="font-size: 0.68rem;"></i>
-                                        <span>Cambio</span>
-                                    </button>
-                                    <button type="button"
-                                            class="btn btn-sm btn-outline-danger rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
-                                            style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px; min-width: 68px;"
-                                            data-bs-toggle="modal" data-bs-target="#modalDerivarSoporte{{ w.id }}"
-                                            title="Derivar Celular a Soporte Técnico / Taller">
-                                        <i class="fa-solid fa-screwdriver-wrench" style="font-size: 0.68rem;"></i>
-                                        <span>Taller</span>
-                                    </button>
-                                {% else %}
-                                    <!-- ACCESORIO: Cambio (solo inventario accesorios) | Pérdida | Taller -->
-                                    <button type="button"
-                                            class="btn btn-sm btn-dark rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
-                                            style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px;"
-                                            data-warranty-id="{{ w.id }}"
-                                            data-es-celular="0"
-                                            data-sale-id="{{ w.sale_id or '' }}"
-                                            data-numero-factura="{{ w.factura_origen_display }}"
-                                            data-cliente="{{ w.cliente_nombre_display }}"
-                                            data-product-id="{{ w.product_id or '' }}"
-                                            data-branch-id="{{ (w.sale.branch_id if (w.sale and w.sale.branch_id) else w.branch_id) or '' }}"
-                                            data-branch-nombre="{{ w.sale.branch.nombre if (w.sale and w.sale.branch) else (w.branch.nombre if w.branch else 'Local Actual') }}"
-                                            data-asesor-id="{{ w.asesor_id or (w.sale.asesor_id if w.sale else '') }}"
-                                            data-asesor-nombre="{{ w.asesor.nombre if w.asesor else (w.sale.asesor.nombre if (w.sale and w.sale.asesor) else 'Turno Actual') }}"
-                                            data-nombre="{{ w.product.nombre if w.product else (w.nombre_manual or 'Accesorio en Garantía') }}"
-                                            data-imei=""
-                                            data-precio-original="{{ (w.product.precio_sugerido if w.product else 0)|float }}"
-                                            data-falla="{{ w.motivo_reportado or w.reason }}"
-                                            onclick="abrirModalDarCambioGarantia(this)"
-                                            title="Cambiar por otro producto del inventario de Accesorios (dejando el recibido en custodia)">
-                                        <i class="fa-solid fa-rotate" style="font-size: 0.68rem;"></i>
-                                        <span>Cambio</span>
-                                    </button>
-                                    <button type="button"
-                                            class="btn btn-sm btn-outline-danger rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
-                                            style="font-size: 0.72rem; padding: 0 0.55rem; height: 27px;"
-                                            data-bs-toggle="modal" data-bs-target="#modalDerivarSoporte{{ w.id }}"
-                                            title="Enviar accesorio a Soporte Técnico / Taller">
-                                        <i class="fa-solid fa-screwdriver-wrench" style="font-size: 0.68rem;"></i>
-                                        <span>Taller</span>
-                                    </button>
-                                    <button type="button"
-                                            class="btn btn-sm btn-outline-secondary rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
-                                            style="font-size: 0.72rem; padding: 0 0.55rem; height: 27px;"
-                                            data-warranty-id="{{ w.id }}"
-                                            data-sale-id="{{ w.factura_origen_display }}"
-                                            data-product-id="{{ w.product_id or '' }}"
-                                            data-variant-id="{{ w.variant_id or '' }}"
-                                            data-branch-id="{{ (w.sale.branch_id if (w.sale and w.sale.branch_id) else w.branch_id) or '' }}"
-                                            data-asesor-id="{{ w.asesor_id or '' }}"
-                                            data-nombre="{{ w.product.nombre if w.product else (w.nombre_manual or 'Accesorio') }}"
-                                            data-falla="{{ w.motivo_reportado or w.reason }}"
-                                            onclick="abrirModalPerdidaGarantia(this)"
-                                            title="Mandar directamente a Pérdidas y reponer 1 unidad del stock">
-                                        <i class="fa-solid fa-heart-crack" style="font-size: 0.68rem;"></i>
-                                        <span>Pérdida</span>
-                                    </button>
-                                {% endif %}
-                                <button type="button"
-                                        class="btn btn-sm btn-success rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
-                                        style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px; min-width: 76px;"
-                                        data-bs-toggle="modal" data-bs-target="#modalEntregar{{ w.id }}"
-                                        title="Marcar como Entregado a Conformidad del Cliente">
-                                    <i class="fa-solid fa-check" style="font-size: 0.68rem;"></i>
-                                    <span>Entregar</span>
-                                </button>
-                            {% elif (w.replacement_product_id or w.es_celular) and (w.estado_equipo_recibido or 'PENDIENTE') not in ['EN_INVENTARIO', 'NO_REPARABLE'] %}
-                                <!-- EQUIPO O ACCESORIO RECIBIDO EN GARANTÍA PENDIENTE DE DESTINO (incluso después de Cambio Entregado) -->
-                                {% if (w.estado_equipo_recibido or 'PENDIENTE') != 'EN_TALLER' %}
-                                <button type="button"
-                                        class="btn btn-sm btn-outline-danger rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
-                                        style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px;"
-                                        data-bs-toggle="modal" data-bs-target="#modalDerivarSoporte{{ w.id }}"
-                                        title="Enviar artículo recibido a Soporte Técnico / Taller">
-                                    <i class="fa-solid fa-screwdriver-wrench" style="font-size: 0.68rem;"></i>
-                                    <span>Taller</span>
-                                </button>
-                                {% endif %}
-                                <button type="button"
-                                        class="btn btn-sm btn-success rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
-                                        style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px;"
-                                        data-warranty-id="{{ w.id }}"
-                                        data-es-celular="{{ '1' if w.es_celular else '0' }}"
-                                        data-nombre="{{ w.product.nombre if w.product else (w.nombre_manual or 'Artículo Garantía') }}"
-                                        data-imei="{{ w.imei_display or '' }}"
-                                        data-color="{{ w.product.color if w.product else '' }}"
-                                        data-memoria="{{ w.product.memoria if w.product else '' }}"
-                                        data-bateria="{{ w.porcentaje_bateria or (w.product.bateria if w.product else '') }}"
-                                        data-costo="{{ (w.product.precio_costo if w.product else 0)|int }}"
-                                        data-minimo="{{ (w.product.precio_minimo if w.product else 0)|int }}"
-                                        data-sugerido="{{ (w.product.precio_sugerido if w.product else 0)|int }}"
-                                        data-branch-id="{{ w.branch_id or '' }}"
-                                        onclick="abrirModalReingresarGarantia(this)"
-                                        title="Enviar artículo recibido al Inventario o dar de baja">
-                                    <i class="fa-solid fa-boxes-stacked" style="font-size: 0.68rem;"></i>
-                                    <span>A Inventario</span>
-                                </button>
+                            {% if not w.replacement_product_id and w.resolution not in ['Entregada', 'Repuesto
+                            (Pérdida)', 'Cambio Entregado'] %}
+                            {% if w.es_celular %}
+                            <!-- CELULAR: Botones simétricos y compactos (Cambio | Taller) -->
+                            <button type="button"
+                                class="btn btn-sm btn-dark rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
+                                style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px; min-width: 74px;"
+                                data-warranty-id="{{ w.id }}" data-es-celular="1" data-sale-id="{{ w.sale_id or '' }}"
+                                data-numero-factura="{{ w.factura_origen_display }}"
+                                data-cliente="{{ w.cliente_nombre_display }}" data-product-id="{{ w.product_id or '' }}"
+                                data-branch-id="{{ (w.sale.branch_id if (w.sale and w.sale.branch_id) else w.branch_id) or '' }}"
+                                data-branch-nombre="{{ w.sale.branch.nombre if (w.sale and w.sale.branch) else (w.branch.nombre if w.branch else 'Local Actual') }}"
+                                data-asesor-id="{{ w.asesor_id or (w.sale.asesor_id if w.sale else '') }}"
+                                data-asesor-nombre="{{ w.asesor.nombre if w.asesor else (w.sale.asesor.nombre if (w.sale and w.sale.asesor) else 'Turno Actual') }}"
+                                data-nombre="{{ w.product.nombre if w.product else (w.nombre_manual or 'Equipo en Garantía') }}"
+                                data-imei="{{ w.imei_display or '' }}"
+                                data-precio-original="{{ (w.product.precio_sugerido if w.product else 0)|float }}"
+                                data-falla="{{ w.motivo_reportado or w.reason }}"
+                                onclick="abrirModalDarCambioGarantia(this)"
+                                title="Entregar Equipo de Cambio (Reemplazo) o Upgrade">
+                                <i class="fa-solid fa-rotate" style="font-size: 0.68rem;"></i>
+                                <span>Cambio</span>
+                            </button>
+                            <button type="button"
+                                class="btn btn-sm btn-outline-danger rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
+                                style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px; min-width: 68px;"
+                                data-bs-toggle="modal" data-bs-target="#modalDerivarSoporte{{ w.id }}"
+                                title="Derivar Celular a Soporte Técnico / Taller">
+                                <i class="fa-solid fa-screwdriver-wrench" style="font-size: 0.68rem;"></i>
+                                <span>Taller</span>
+                            </button>
+                            {% else %}
+                            <!-- ACCESORIO: Cambio (solo inventario accesorios) | Pérdida | Taller -->
+                            <button type="button"
+                                class="btn btn-sm btn-dark rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
+                                style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px;"
+                                data-warranty-id="{{ w.id }}" data-es-celular="0" data-sale-id="{{ w.sale_id or '' }}"
+                                data-numero-factura="{{ w.factura_origen_display }}"
+                                data-cliente="{{ w.cliente_nombre_display }}" data-product-id="{{ w.product_id or '' }}"
+                                data-branch-id="{{ (w.sale.branch_id if (w.sale and w.sale.branch_id) else w.branch_id) or '' }}"
+                                data-branch-nombre="{{ w.sale.branch.nombre if (w.sale and w.sale.branch) else (w.branch.nombre if w.branch else 'Local Actual') }}"
+                                data-asesor-id="{{ w.asesor_id or (w.sale.asesor_id if w.sale else '') }}"
+                                data-asesor-nombre="{{ w.asesor.nombre if w.asesor else (w.sale.asesor.nombre if (w.sale and w.sale.asesor) else 'Turno Actual') }}"
+                                data-nombre="{{ w.product.nombre if w.product else (w.nombre_manual or 'Accesorio en Garantía') }}"
+                                data-imei=""
+                                data-precio-original="{{ (w.product.precio_sugerido if w.product else 0)|float }}"
+                                data-falla="{{ w.motivo_reportado or w.reason }}"
+                                onclick="abrirModalDarCambioGarantia(this)"
+                                title="Cambiar por otro producto del inventario de Accesorios (dejando el recibido en custodia)">
+                                <i class="fa-solid fa-rotate" style="font-size: 0.68rem;"></i>
+                                <span>Cambio</span>
+                            </button>
+                            <button type="button"
+                                class="btn btn-sm btn-outline-danger rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
+                                style="font-size: 0.72rem; padding: 0 0.55rem; height: 27px;" data-bs-toggle="modal"
+                                data-bs-target="#modalDerivarSoporte{{ w.id }}"
+                                title="Enviar accesorio a Soporte Técnico / Taller">
+                                <i class="fa-solid fa-screwdriver-wrench" style="font-size: 0.68rem;"></i>
+                                <span>Taller</span>
+                            </button>
+                            <button type="button"
+                                class="btn btn-sm btn-outline-secondary rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
+                                style="font-size: 0.72rem; padding: 0 0.55rem; height: 27px;"
+                                data-warranty-id="{{ w.id }}" data-sale-id="{{ w.factura_origen_display }}"
+                                data-product-id="{{ w.product_id or '' }}" data-variant-id="{{ w.variant_id or '' }}"
+                                data-branch-id="{{ (w.sale.branch_id if (w.sale and w.sale.branch_id) else w.branch_id) or '' }}"
+                                data-asesor-id="{{ w.asesor_id or '' }}"
+                                data-nombre="{{ w.product.nombre if w.product else (w.nombre_manual or 'Accesorio') }}"
+                                data-falla="{{ w.motivo_reportado or w.reason }}"
+                                onclick="abrirModalPerdidaGarantia(this)"
+                                title="Mandar directamente a Pérdidas y reponer 1 unidad del stock">
+                                <i class="fa-solid fa-heart-crack" style="font-size: 0.68rem;"></i>
+                                <span>Pérdida</span>
+                            </button>
+                            {% endif %}
+                            <button type="button"
+                                class="btn btn-sm btn-success rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
+                                style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px; min-width: 76px;"
+                                data-bs-toggle="modal" data-bs-target="#modalEntregar{{ w.id }}"
+                                title="Marcar como Entregado a Conformidad del Cliente">
+                                <i class="fa-solid fa-check" style="font-size: 0.68rem;"></i>
+                                <span>Entregar</span>
+                            </button>
+                            {% elif (w.replacement_product_id or w.es_celular) and (w.estado_equipo_recibido or
+                            'PENDIENTE') not in ['EN_INVENTARIO', 'NO_REPARABLE'] %}
+                            <!-- EQUIPO O ACCESORIO RECIBIDO EN GARANTÍA PENDIENTE DE DESTINO (incluso después de Cambio Entregado) -->
+                            {% if (w.estado_equipo_recibido or 'PENDIENTE') != 'EN_TALLER' %}
+                            <button type="button"
+                                class="btn btn-sm btn-outline-danger rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
+                                style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px;" data-bs-toggle="modal"
+                                data-bs-target="#modalDerivarSoporte{{ w.id }}"
+                                title="Enviar artículo recibido a Soporte Técnico / Taller">
+                                <i class="fa-solid fa-screwdriver-wrench" style="font-size: 0.68rem;"></i>
+                                <span>Taller</span>
+                            </button>
+                            {% endif %}
+                            <button type="button"
+                                class="btn btn-sm btn-success rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
+                                style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px;"
+                                data-warranty-id="{{ w.id }}" data-es-celular="{{ '1' if w.es_celular else '0' }}"
+                                data-nombre="{{ w.product.nombre if w.product else (w.nombre_manual or 'Artículo Garantía') }}"
+                                data-imei="{{ w.imei_display or '' }}"
+                                data-color="{{ w.product.color if w.product else '' }}"
+                                data-memoria="{{ w.product.memoria if w.product else '' }}"
+                                data-bateria="{{ w.porcentaje_bateria or (w.product.bateria if w.product else '') }}"
+                                data-costo="{{ (w.product.precio_costo if w.product else 0)|int }}"
+                                data-minimo="{{ (w.product.precio_minimo if w.product else 0)|int }}"
+                                data-sugerido="{{ (w.product.precio_sugerido if w.product else 0)|int }}"
+                                data-branch-id="{{ w.branch_id or '' }}" onclick="abrirModalReingresarGarantia(this)"
+                                title="Enviar artículo recibido al Inventario o dar de baja">
+                                <i class="fa-solid fa-boxes-stacked" style="font-size: 0.68rem;"></i>
+                                <span>A Inventario</span>
+                            </button>
                             {% endif %}
                             <a href="{{ url_for('warranties_bp.ticket', id=w.id) }}" target="_blank"
-                               class="btn btn-sm btn-light border rounded-circle shadow-sm d-inline-flex align-items-center justify-content-center flex-shrink-0 text-dark"
-                               style="width: 27px; height: 27px; padding: 0;"
-                               title="Imprimir Ticket 80mm">
+                                class="btn btn-sm btn-light border rounded-circle shadow-sm d-inline-flex align-items-center justify-content-center flex-shrink-0 text-dark"
+                                style="width: 27px; height: 27px; padding: 0;" title="Imprimir Ticket 80mm">
                                 <i class="fa-solid fa-print" style="font-size: 0.72rem;"></i>
                             </a>
                         </div>
@@ -345,63 +390,89 @@
                                 <div class="modal-content border-0 shadow-lg rounded-4">
                                     <div class="modal-header border-bottom py-3">
                                         <h6 class="modal-title fw-bold text-brand-black">
-                                            <i class="fa-solid fa-screwdriver-wrench text-danger me-2"></i>Derivar Garantía #{{ w.id }} a Soporte Técnico
+                                            <i class="fa-solid fa-screwdriver-wrench text-danger me-2"></i>Derivar
+                                            Garantía #{{ w.id }} a Soporte Técnico
                                         </h6>
                                         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                                     </div>
-                                    <form method="POST" action="{{ url_for('support_bp.enviar_desde_garantia', warranty_id=w.id) }}">
-                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                                    <form method="POST"
+                                        action="{{ url_for('support_bp.enviar_desde_garantia', warranty_id=w.id) }}">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                                         <div class="modal-body py-3">
                                             <div class="p-3 bg-light rounded-3 border mb-3 small">
-                                                <div class="fw-bold fs-6 text-dark">{{ w.product.nombre if w.product else (w.nombre_manual or 'Equipo en Garantía') }}</div>
+                                                <div class="fw-bold fs-6 text-dark">{{ w.product.nombre if w.product
+                                                    else (w.nombre_manual or 'Equipo en Garantía') }}</div>
                                                 {% if w.imei_display %}
-                                                    <div class="font-mono text-muted mt-1">IMEI: {{ w.imei_display }}</div>
+                                                <div class="font-mono text-muted mt-1">IMEI: {{ w.imei_display }}</div>
                                                 {% endif %}
-                                                <div class="text-muted mt-1"><strong>Falla del cliente:</strong> {{ w.motivo_reportado or w.reason }}</div>
+                                                <div class="text-muted mt-1"><strong>Falla del cliente:</strong> {{
+                                                    w.motivo_reportado or w.reason }}</div>
                                             </div>
 
                                             <div class="row g-2 mb-3">
                                                 <div class="col-md-6">
-                                                    <label class="form-label fw-bold small text-muted">Técnico Encargado *</label>
-                                                    <select name="technician_id" class="form-select form-select-sm" required>
+                                                    <label class="form-label fw-bold small text-muted">Técnico Encargado
+                                                        *</label>
+                                                    <select name="technician_id" class="form-select form-select-sm"
+                                                        required>
                                                         <option value="">-- Seleccionar Técnico --</option>
                                                         {% for tec in tecnicos_disponibles %}
-                                                        <option value="{{ tec.id }}">{{ tec.nombre }} {% if tec.especialidad %}({{ tec.especialidad }}){% endif %}</option>
+                                                        <option value="{{ tec.id }}">{{ tec.nombre }} {% if
+                                                            tec.especialidad %}({{ tec.especialidad }}){% endif %}
+                                                        </option>
                                                         {% endfor %}
                                                     </select>
                                                 </div>
                                                 <div class="col-md-6">
-                                                    <label class="form-label fw-bold small text-muted">Tipo de Arreglo *</label>
-                                                    <select name="tipo_arreglo" class="form-select form-select-sm" required onchange="toggleTipoArregloW(this, 'otro_tipo_w_{{ w.id }}')">
-                                                        <option value="Cambio de Pantalla / Display">Cambio de Pantalla / Display</option>
+                                                    <label class="form-label fw-bold small text-muted">Tipo de Arreglo
+                                                        *</label>
+                                                    <select name="tipo_arreglo" class="form-select form-select-sm"
+                                                        required
+                                                        onchange="toggleTipoArregloW(this, 'otro_tipo_w_{{ w.id }}')">
+                                                        <option value="Cambio de Pantalla / Display">Cambio de Pantalla
+                                                            / Display</option>
                                                         <option value="Cambio de Batería">Cambio de Batería</option>
                                                         <option value="Flex Batería">Flex Batería</option>
-                                                        <option value="Pin de Carga / Puerto USB">Pin de Carga / Puerto USB</option>
-                                                        <option value="Cámara Frontal / Trasera">Cámara Frontal / Trasera</option>
-                                                        <option value="Reparación de Placa / Corto / IC">Reparación de Placa / Corto / IC</option>
-                                                        <option value="Software / Flasheo / Reinstalación">Software / Flasheo / Reinstalación</option>
-                                                        <option value="Diagnóstico General / Revisión" selected>Diagnóstico General / Revisión</option>
+                                                        <option value="Pin de Carga / Puerto USB">Pin de Carga / Puerto
+                                                            USB</option>
+                                                        <option value="Cámara Frontal / Trasera">Cámara Frontal /
+                                                            Trasera</option>
+                                                        <option value="Reparación de Placa / Corto / IC">Reparación de
+                                                            Placa / Corto / IC</option>
+                                                        <option value="Software / Flasheo / Reinstalación">Software /
+                                                            Flasheo / Reinstalación</option>
+                                                        <option value="Diagnóstico General / Revisión" selected>
+                                                            Diagnóstico General / Revisión</option>
                                                         <option value="Otro">Otro (Especificar)</option>
                                                     </select>
-                                                    <div class="mt-2" id="otro_tipo_w_{{ w.id }}" style="display: none;">
-                                                        <input type="text" name="tipo_arreglo_otro" class="form-control form-control-sm" placeholder="Especifique el tipo de arreglo...">
+                                                    <div class="mt-2" id="otro_tipo_w_{{ w.id }}"
+                                                        style="display: none;">
+                                                        <input type="text" name="tipo_arreglo_otro"
+                                                            class="form-control form-control-sm"
+                                                            placeholder="Especifique el tipo de arreglo...">
                                                     </div>
                                                 </div>
                                             </div>
 
                                             <div class="mb-3">
-                                                <label class="form-label fw-bold small text-muted">Instrucciones o Falla Técnica *</label>
-                                                <textarea name="motivo_falla" class="form-control" rows="3" required placeholder="Detalla la orden de trabajo para el técnico...">{{ w.motivo_reportado or w.reason }}</textarea>
+                                                <label class="form-label fw-bold small text-muted">Instrucciones o Falla
+                                                    Técnica *</label>
+                                                <textarea name="motivo_falla" class="form-control" rows="3" required
+                                                    placeholder="Detalla la orden de trabajo para el técnico...">{{ w.motivo_reportado or w.reason }}</textarea>
                                             </div>
 
                                             <div class="mb-2">
-                                                <label class="form-label fw-bold small text-muted">Fecha de Entrega (Opcional)</label>
-                                                <input type="date" name="fecha_estimada" class="form-control form-control-sm">
+                                                <label class="form-label fw-bold small text-muted">Fecha de Entrega
+                                                    (Opcional)</label>
+                                                <input type="date" name="fecha_estimada"
+                                                    class="form-control form-control-sm">
                                             </div>
                                         </div>
                                         <div class="modal-footer border-top py-2">
-                                            <button type="button" class="btn btn-light rounded-pill btn-sm px-3" data-bs-dismiss="modal">Cancelar</button>
-                                            <button type="submit" class="btn btn-danger rounded-pill btn-sm px-4 fw-bold shadow-sm">
+                                            <button type="button" class="btn btn-light rounded-pill btn-sm px-3"
+                                                data-bs-dismiss="modal">Cancelar</button>
+                                            <button type="submit"
+                                                class="btn btn-danger rounded-pill btn-sm px-4 fw-bold shadow-sm">
                                                 <i class="fa-solid fa-paper-plane me-1"></i> Derivar a Taller
                                             </button>
                                         </div>
@@ -414,32 +485,46 @@
                         <div class="modal fade" id="modalEntregar{{ w.id }}" tabindex="-1" aria-hidden="true">
                             <div class="modal-dialog modal-dialog-centered text-start">
                                 <div class="modal-content border-0 shadow">
-                                    <form method="POST" action="{{ url_for('warranties_bp.entregar_garantia', id=w.id) }}">
-                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                                    <form method="POST"
+                                        action="{{ url_for('warranties_bp.entregar_garantia', id=w.id) }}">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                                         <div class="modal-header bg-success text-white border-0">
-                                            <h5 class="modal-title fw-bold"><i class="fa-solid fa-clipboard-check me-2"></i>Entrega a Satisfacción #{{ w.id }}</h5>
-                                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                            <h5 class="modal-title fw-bold"><i
+                                                    class="fa-solid fa-clipboard-check me-2"></i>Entrega a Satisfacción
+                                                #{{ w.id }}</h5>
+                                            <button type="button" class="btn-close btn-close-white"
+                                                data-bs-dismiss="modal"></button>
                                         </div>
                                         <div class="modal-body p-4">
                                             <div class="card p-3 mb-3 bg-light border-0 rounded-3">
-                                                <div class="small text-muted mb-1">Custodio que Entrega la Solución:</div>
-                                                <div class="fw-bold text-dark fs-6">
-                                                    <i class="fa-solid fa-user-check text-success me-1"></i> {{ current_user.nombre_completo or current_user.username }}
+                                                <div class="small text-muted mb-1">Custodio que Entrega la Solución:
                                                 </div>
-                                                <div class="small text-muted mt-1">Cliente: <strong>{{ w.cliente_nombre_display }}</strong></div>
+                                                <div class="fw-bold text-dark fs-6">
+                                                    <i class="fa-solid fa-user-check text-success me-1"></i> {{
+                                                    current_user.nombre_completo or current_user.username }}
+                                                </div>
+                                                <div class="small text-muted mt-1">Cliente: <strong>{{
+                                                        w.cliente_nombre_display }}</strong></div>
                                             </div>
                                             <div class="mb-3">
-                                                <label class="form-label small fw-bold">Soporte o Confirmación de Recibido a Satisfacción</label>
-                                                <input type="text" name="soporte_entrega" class="form-control" placeholder="Ej: Cédula física verificada, firma en comprobante físico #..." required>
+                                                <label class="form-label small fw-bold">Soporte o Confirmación de
+                                                    Recibido a Satisfacción</label>
+                                                <input type="text" name="soporte_entrega" class="form-control"
+                                                    placeholder="Ej: Cédula física verificada, firma en comprobante físico #..."
+                                                    required>
                                             </div>
                                             <div class="mb-2">
-                                                <label class="form-label small fw-bold">Notas Técnicas de Entrega (Opcional)</label>
-                                                <textarea name="notas_entrega" class="form-control" rows="2" placeholder="Ej: Se entrega equipo probado frente al cliente, pantalla y batería 100% operativos."></textarea>
+                                                <label class="form-label small fw-bold">Notas Técnicas de Entrega
+                                                    (Opcional)</label>
+                                                <textarea name="notas_entrega" class="form-control" rows="2"
+                                                    placeholder="Ej: Se entrega equipo probado frente al cliente, pantalla y batería 100% operativos."></textarea>
                                             </div>
                                         </div>
                                         <div class="modal-footer border-0">
-                                            <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
-                                            <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold shadow-sm">
+                                            <button type="button" class="btn btn-light rounded-pill px-4"
+                                                data-bs-dismiss="modal">Cancelar</button>
+                                            <button type="submit"
+                                                class="btn btn-success rounded-pill px-4 fw-bold shadow-sm">
                                                 <i class="fa-solid fa-check me-1"></i> Confirmar Entrega
                                             </button>
                                         </div>
@@ -467,17 +552,23 @@
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content border-0 shadow-lg">
             <div class="modal-header bg-warning text-dark border-0">
-                <h5 class="modal-title fw-bold"><i class="fa-solid fa-shield-halved me-2"></i> Registrar Ingreso a Garantía</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" onclick="resetWarrantyForm()"></button>
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-shield-halved me-2"></i> Registrar Ingreso a
+                    Garantía</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"
+                    onclick="resetWarrantyForm()"></button>
             </div>
             <div class="modal-body p-4">
 
                 <!-- Selector de Modo: Con Factura en Sistema vs Venta Anterior al Sistema -->
                 <div class="d-flex gap-2 mb-3 p-1 bg-light rounded-pill border">
-                    <button type="button" id="btnModoGarFactura" class="btn btn-sm btn-dark rounded-pill flex-fill fw-bold py-2 shadow-sm" onclick="cambiarModoNuevaGarantia('factura')">
+                    <button type="button" id="btnModoGarFactura"
+                        class="btn btn-sm btn-dark rounded-pill flex-fill fw-bold py-2 shadow-sm"
+                        onclick="cambiarModoNuevaGarantia('factura')">
                         <i class="fa-solid fa-magnifying-glass me-1"></i> Con Factura del Sistema
                     </button>
-                    <button type="button" id="btnModoGarManual" class="btn btn-sm btn-light rounded-pill flex-fill fw-bold py-2 text-muted" onclick="cambiarModoNuevaGarantia('manual')">
+                    <button type="button" id="btnModoGarManual"
+                        class="btn btn-sm btn-light rounded-pill flex-fill fw-bold py-2 text-muted"
+                        onclick="cambiarModoNuevaGarantia('manual')">
                         <i class="fa-solid fa-clock-rotate-left me-1"></i> Venta Anterior al Sistema (Sin Factura)
                     </button>
                 </div>
@@ -487,20 +578,26 @@
                     <label class="form-label fw-bold">Buscar Factura Original</label>
                     <div class="input-group mb-2 shadow-sm">
                         <span class="input-group-text bg-white"><i class="fa-solid fa-barcode text-muted"></i></span>
-                        <input type="text" id="searchQuery" class="form-control border-start-0" placeholder="Ingrese ID de Factura, Consecutivo, Cédula del cliente o IMEI..." onkeypress="handleEnter(event)">
-                        <button class="btn btn-dark fw-bold px-4" type="button" onclick="searchSale()" id="btnSearch">Buscar</button>
+                        <input type="text" id="searchQuery" class="form-control border-start-0"
+                            placeholder="Ingrese ID de Factura, Consecutivo, Cédula del cliente o IMEI..."
+                            onkeypress="handleEnter(event)">
+                        <button class="btn btn-dark fw-bold px-4" type="button" onclick="searchSale()"
+                            id="btnSearch">Buscar</button>
                     </div>
                     <div id="searchFeedback" class="small text-danger fw-bold mt-2" style="display:none;"></div>
                     <div class="mt-2 text-end">
-                        <button type="button" class="btn btn-link btn-sm text-decoration-none fw-bold p-0" onclick="cambiarModoNuevaGarantia('manual')">
-                            <i class="fa-solid fa-circle-question me-1"></i>¿La venta se realizó antes de implementar el sistema? Registrar sin factura &rarr;
+                        <button type="button" class="btn btn-link btn-sm text-decoration-none fw-bold p-0"
+                            onclick="cambiarModoNuevaGarantia('manual')">
+                            <i class="fa-solid fa-circle-question me-1"></i>¿La venta se realizó antes de implementar el
+                            sistema? Registrar sin factura &rarr;
                         </button>
                     </div>
                 </div>
 
                 <!-- Paso 2: Formulario (Compartido para Factura encontrada o Venta Anterior Manual) -->
                 <div id="step2-form" style="display:none;" class="mt-3 border-top pt-3">
-                    <form action="{{ url_for('warranties_bp.create_warranty') }}" method="POST" id="warrantyForm" target="_blank">
+                    <form action="{{ url_for('warranties_bp.create_warranty') }}" method="POST" id="warrantyForm"
+                        target="_blank">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <input type="hidden" name="modo_registro" id="formModoRegistro" value="factura">
                         <input type="hidden" name="sale_id" id="formSaleId">
@@ -520,9 +617,13 @@
                             </div>
 
                             <div class="mb-3">
-                                <label class="form-label fw-bold text-success"><i class="fa-solid fa-check-circle me-1"></i> Seleccione el artículo a ingresar a garantía:</label>
-                                <select name="detail_index" id="selectProduct" class="form-select border-success shadow-sm" required>
-                                    <option value="" disabled selected>-- Seleccione un producto de esta factura --</option>
+                                <label class="form-label fw-bold text-success"><i
+                                        class="fa-solid fa-check-circle me-1"></i> Seleccione el artículo a ingresar a
+                                    garantía:</label>
+                                <select name="detail_index" id="selectProduct"
+                                    class="form-select border-success shadow-sm" required>
+                                    <option value="" disabled selected>-- Seleccione un producto de esta factura --
+                                    </option>
                                 </select>
                             </div>
                         </div>
@@ -531,55 +632,68 @@
                         <div id="boxGarantiaSinFactura" style="display:none;">
                             <div class="alert alert-warning border-0 rounded-3 py-2 px-3 mb-3 small">
                                 <i class="fa-solid fa-clock-rotate-left me-1"></i>
-                                <strong>Garantía de Venta Previa al Sistema:</strong> Ingresa los datos del equipo/accesorio y del cliente para radicar la garantía, emitir su ticket y habilitar soporte técnico o entrega de cambio.
+                                <strong>Garantía de Venta Previa al Sistema:</strong> Ingresa los datos del
+                                equipo/accesorio y del cliente para radicar la garantía, emitir su ticket y habilitar
+                                soporte técnico o entrega de cambio.
                             </div>
 
                             <div class="row g-2 mb-3">
                                 <div class="col-md-4">
                                     <label class="form-label small fw-bold text-dark mb-1">Tipo de Artículo *</label>
-                                    <select name="tipo_articulo_manual" id="inpTipoArticuloManual" class="form-select form-select-sm fw-bold border-primary" onchange="toggleCamposManualGarantia(this.value)">
+                                    <select name="tipo_articulo_manual" id="inpTipoArticuloManual"
+                                        class="form-select form-select-sm fw-bold border-primary"
+                                        onchange="toggleCamposManualGarantia(this.value)">
                                         <option value="celulares" selected>📱 Equipo Celular</option>
                                         <option value="accesorios">🔌 Accesorio</option>
                                     </select>
                                 </div>
                                 <div class="col-md-8">
-                                    <label class="form-label small fw-bold text-dark mb-1">Modelo / Nombre del Artículo *</label>
-                                    <input type="text" name="nombre_articulo_manual" id="inpNombreArticuloManual" class="form-control form-control-sm fw-semibold"
-                                           placeholder="Ej: Apple iPhone 14 Pro 256GB Morado">
+                                    <label class="form-label small fw-bold text-dark mb-1">Modelo / Nombre del Artículo
+                                        *</label>
+                                    <input type="text" name="nombre_articulo_manual" id="inpNombreArticuloManual"
+                                        class="form-control form-control-sm fw-semibold"
+                                        placeholder="Ej: Apple iPhone 14 Pro 256GB Morado">
                                 </div>
                             </div>
 
                             <div class="row g-2 mb-3">
                                 <div class="col-md-6" id="colImeiManualGarantia">
-                                    <label class="form-label small fw-bold text-dark mb-1">IMEI / Serial del Equipo</label>
-                                    <input type="text" name="imei_manual" id="inpImeiManual" class="form-control form-control-sm font-mono"
-                                           placeholder="Ej: 358208012345678">
+                                    <label class="form-label small fw-bold text-dark mb-1">IMEI / Serial del
+                                        Equipo</label>
+                                    <input type="text" name="imei_manual" id="inpImeiManual"
+                                        class="form-control form-control-sm font-mono"
+                                        placeholder="Ej: 358208012345678">
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="form-label small fw-bold text-dark mb-1">Ref. Factura Física / Fecha Compra (Opcional)</label>
-                                    <input type="text" name="factura_referencia_manual" id="inpFacturaRefManual" class="form-control form-control-sm"
-                                           placeholder="Ej: Talonario #1045 / Venta Octubre">
+                                    <label class="form-label small fw-bold text-dark mb-1">Ref. Factura Física / Fecha
+                                        Compra (Opcional)</label>
+                                    <input type="text" name="factura_referencia_manual" id="inpFacturaRefManual"
+                                        class="form-control form-control-sm"
+                                        placeholder="Ej: Talonario #1045 / Venta Octubre">
                                 </div>
                             </div>
 
                             <div class="row g-2 mb-3 p-2.5 bg-light rounded-3 border">
                                 <div class="col-12">
-                                    <span class="small fw-bold text-uppercase text-muted"><i class="fa-solid fa-user me-1 text-primary"></i>Datos del Cliente</span>
+                                    <span class="small fw-bold text-uppercase text-muted"><i
+                                            class="fa-solid fa-user me-1 text-primary"></i>Datos del Cliente</span>
                                 </div>
                                 <div class="col-md-5">
-                                    <label class="form-label extra-small fw-bold text-dark mb-1">Nombre del Cliente *</label>
-                                    <input type="text" name="cliente_nombre_manual" id="inpClienteNombreManual" class="form-control form-control-sm"
-                                           placeholder="Nombre y Apellido">
+                                    <label class="form-label extra-small fw-bold text-dark mb-1">Nombre del Cliente
+                                        *</label>
+                                    <input type="text" name="cliente_nombre_manual" id="inpClienteNombreManual"
+                                        class="form-control form-control-sm" placeholder="Nombre y Apellido">
                                 </div>
                                 <div class="col-md-3">
                                     <label class="form-label extra-small fw-bold text-dark mb-1">Cédula / NIT</label>
-                                    <input type="text" name="cliente_documento_manual" id="inpClienteDocManual" class="form-control form-control-sm"
-                                           placeholder="Ej: 1032456789">
+                                    <input type="text" name="cliente_documento_manual" id="inpClienteDocManual"
+                                        class="form-control form-control-sm" placeholder="Ej: 1032456789">
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label extra-small fw-bold text-dark mb-1">Teléfono / WhatsApp</label>
-                                    <input type="text" name="cliente_telefono_manual" id="inpClienteTelManual" class="form-control form-control-sm"
-                                           placeholder="Ej: 3101234567">
+                                    <label class="form-label extra-small fw-bold text-dark mb-1">Teléfono /
+                                        WhatsApp</label>
+                                    <input type="text" name="cliente_telefono_manual" id="inpClienteTelManual"
+                                        class="form-control form-control-sm" placeholder="Ej: 3101234567">
                                 </div>
                             </div>
                         </div>
@@ -588,7 +702,8 @@
                         <div class="card p-3 mb-3 bg-light border-0 rounded-3">
                             <div class="d-flex justify-content-between align-items-center mb-2 pb-1 border-bottom">
                                 <span class="fw-bold small text-uppercase text-muted">
-                                    <i class="fa-solid fa-user-shield text-warning me-1"></i> Custodio Receptor (Punto de Venta)
+                                    <i class="fa-solid fa-user-shield text-warning me-1"></i> Custodio Receptor (Punto
+                                    de Venta)
                                 </span>
                                 <span class="badge bg-dark text-white rounded-pill px-2 py-1">
                                     {{ current_user.nombre_completo or current_user.username }}
@@ -597,14 +712,15 @@
                             <div class="row g-2 mb-2">
                                 <div class="col-12">
                                     <label class="form-label small fw-bold text-brand-black mb-1">
-                                        <i class="fa-solid fa-user-tie text-primary me-1"></i> Asesor Responsable Vigente *
+                                        <i class="fa-solid fa-user-tie text-primary me-1"></i> Asesor Responsable
+                                        Vigente *
                                     </label>
                                     <select name="asesor_id" class="form-select form-select-sm" required>
                                         <option value="">-- Seleccionar Asesor Responsable --</option>
                                         {% if asesores_disponibles %}
-                                            {% for asr in asesores_disponibles %}
-                                            <option value="{{ asr.id }}">{{ asr.nombre }}</option>
-                                            {% endfor %}
+                                        {% for asr in asesores_disponibles %}
+                                        <option value="{{ asr.id }}">{{ asr.nombre }}</option>
+                                        {% endfor %}
                                         {% endif %}
                                     </select>
                                 </div>
@@ -613,35 +729,50 @@
                                 <div class="col-md-6">
                                     <label class="form-label small fw-bold mb-1">Estado Estético Inicial *</label>
                                     <select name="estado_estetico" class="form-select form-select-sm" required>
-                                        <option value="Excelente (Sin rayones ni marcas)">Excelente (Sin rayones ni marcas)</option>
-                                        <option value="Bueno (Uso normal, micro-rayones)" selected>Bueno (Uso normal, micro-rayones)</option>
-                                        <option value="Rayones visibles en pantalla/tapa">Rayones visibles en pantalla/tapa</option>
-                                        <option value="Golpes en bordes / Bisel hendido">Golpes en bordes / Bisel hendido</option>
-                                        <option value="Fisura o rotura física evidente">Fisura o rotura física evidente</option>
+                                        <option value="Excelente (Sin rayones ni marcas)">Excelente (Sin rayones ni
+                                            marcas)</option>
+                                        <option value="Bueno (Uso normal, micro-rayones)" selected>Bueno (Uso normal,
+                                            micro-rayones)</option>
+                                        <option value="Rayones visibles en pantalla/tapa">Rayones visibles en
+                                            pantalla/tapa</option>
+                                        <option value="Golpes en bordes / Bisel hendido">Golpes en bordes / Bisel
+                                            hendido</option>
+                                        <option value="Fisura o rotura física evidente">Fisura o rotura física evidente
+                                        </option>
                                     </select>
                                 </div>
                                 <div class="col-md-6">
                                     <label class="form-label small fw-bold mb-1">Nivel de Batería (%)</label>
                                     <div class="input-group input-group-sm">
-                                        <span class="input-group-text"><i class="fa-solid fa-battery-half text-success"></i></span>
-                                        <input type="number" name="porcentaje_bateria" class="form-control" min="0" max="100" placeholder="Ej: 85">
+                                        <span class="input-group-text"><i
+                                                class="fa-solid fa-battery-half text-success"></i></span>
+                                        <input type="number" name="porcentaje_bateria" class="form-control" min="0"
+                                            max="100" placeholder="Ej: 85">
                                     </div>
                                 </div>
                                 <div class="col-12 mt-2">
-                                    <label class="form-label small fw-bold mb-1">Detalles de Rayones, Golpes y Accesorios Entregados</label>
-                                    <input type="text" name="detalles_esteticos" class="form-control form-control-sm" placeholder="Ej: Protector de vidrio fisurado, rayón en bisel, sin cargador...">
+                                    <label class="form-label small fw-bold mb-1">Detalles de Rayones, Golpes y
+                                        Accesorios Entregados</label>
+                                    <input type="text" name="detalles_esteticos" class="form-control form-control-sm"
+                                        placeholder="Ej: Protector de vidrio fisurado, rayón en bisel, sin cargador...">
                                 </div>
                             </div>
                         </div>
-                        
+
                         <div class="mb-3">
-                            <label class="form-label fw-bold">Descripción de la falla (Reporte del Cliente) <span class="text-danger">*</span></label>
-                            <textarea name="reason" class="form-control bg-light shadow-sm" rows="3" placeholder="Ej: El equipo no enciende después de la actualización, pantalla con rayas, pin de carga suelto..." required></textarea>
+                            <label class="form-label fw-bold">Descripción de la falla (Reporte del Cliente) <span
+                                    class="text-danger">*</span></label>
+                            <textarea name="reason" class="form-control bg-light shadow-sm" rows="3"
+                                placeholder="Ej: El equipo no enciende después de la actualización, pantalla con rayas, pin de carga suelto..."
+                                required></textarea>
                         </div>
 
                         <div class="d-flex justify-content-end gap-2 mt-4">
-                            <button type="button" class="btn btn-outline-secondary rounded-pill px-4" onclick="resetWarrantyForm()">Cancelar</button>
-                            <button type="submit" class="btn btn-warning rounded-pill px-4 fw-bold shadow-sm" onclick="closeModalAfterSubmit()"><i class="fa-solid fa-ticket me-1"></i> Registrar y Emitir Ticket</button>
+                            <button type="button" class="btn btn-outline-secondary rounded-pill px-4"
+                                onclick="resetWarrantyForm()">Cancelar</button>
+                            <button type="submit" class="btn btn-warning rounded-pill px-4 fw-bold shadow-sm"
+                                onclick="closeModalAfterSubmit()"><i class="fa-solid fa-ticket me-1"></i> Registrar y
+                                Emitir Ticket</button>
                         </div>
                     </form>
                 </div>
@@ -652,7 +783,7 @@
 
 <script>
     function handleEnter(e) {
-        if(e.key === 'Enter') {
+        if (e.key === 'Enter') {
             e.preventDefault();
             searchSale();
         }
@@ -724,7 +855,7 @@
         document.getElementById('searchFeedback').style.display = 'none';
         cambiarModoNuevaGarantia('factura');
     }
-    
+
     function closeModalAfterSubmit() {
         // Delay slighty so the form can submit to _blank target
         setTimeout(() => {
@@ -738,8 +869,8 @@
     async function searchSale() {
         const query = document.getElementById('searchQuery').value.trim();
         const feedback = document.getElementById('searchFeedback');
-        
-        if(!query) {
+
+        if (!query) {
             feedback.innerText = "Por favor ingrese un valor de búsqueda.";
             feedback.style.display = 'block';
             return;
@@ -753,8 +884,8 @@
         try {
             const res = await fetch(`{{ url_for('warranties_bp.search_sale') }}?q=${encodeURIComponent(query)}`);
             const data = await res.json();
-            
-            if(!data.success) {
+
+            if (!data.success) {
                 feedback.innerText = data.message;
                 feedback.style.display = 'block';
                 btn.innerHTML = 'Buscar';
@@ -785,7 +916,7 @@
             document.getElementById('searchQuery').disabled = true;
             document.getElementById('step2-form').style.display = 'block';
             btn.innerHTML = '<i class="fa-solid fa-check"></i> OK';
-        } catch(e) {
+        } catch (e) {
             feedback.innerText = "Error de red al consultar el servidor.";
             feedback.style.display = 'block';
             btn.innerHTML = 'Buscar';
@@ -839,14 +970,14 @@
 
     const ACCESORIOS_CATALOGO = [
         {% for acc in accesorios_disponibles %}
-        {
-            id: {{ acc.id }},
-            sku: {{ (acc.sku or '')|tojson }},
-            nombre: {{ (acc.nombre or '')|tojson }},
-            costo: {{ (acc.precio_costo or 0)|float }},
-            stock_global: {{ (acc.total_stock or 0)|int }}
-        }{% if not loop.last %},{% endif %}
-        {% endfor %}
+    {
+        id: { { acc.id } },
+        sku: { { (acc.sku or '')| tojson } },
+        nombre: { { (acc.nombre or '')| tojson } },
+        costo: { { (acc.precio_costo or 0)| float } },
+        stock_global: { { (acc.total_stock or 0)| int } }
+    } {% if not loop.last %}, {% endif %}
+    {% endfor %}
     ];
 
     function normAccStr(s) {
@@ -985,17 +1116,17 @@
 
     async function updateWarrantyStatus(id, newStatus) {
         let adminNotes = null;
-        if(newStatus === 'Rechazada') {
+        if (newStatus === 'Rechazada') {
             adminNotes = prompt(`¿Motivo del rechazo de la garantía? (Obligatorio)`);
-            if(adminNotes === null) return; // Canceló
-            if(adminNotes.trim() === '') {
+            if (adminNotes === null) return; // Canceló
+            if (adminNotes.trim() === '') {
                 alert("Debes ingresar un motivo para rechazar la garantía.");
                 return;
             }
         } else {
-            if(!confirm(`¿Cambiar el estado de la garantía a "${newStatus}"?`)) return;
+            if (!confirm(`¿Cambiar el estado de la garantía a "${newStatus}"?`)) return;
         }
-        
+
         try {
             const res = await fetch(`/garantias/api/update_status/${id}`, {
                 method: 'POST',
@@ -1006,12 +1137,12 @@
                 body: JSON.stringify({ status: newStatus, admin_notes: adminNotes })
             });
             const data = await res.json();
-            if(data.success) {
+            if (data.success) {
                 window.location.reload();
             } else {
                 alert(data.error || 'Error al actualizar el estado.');
             }
-        } catch(e) {
+        } catch (e) {
             alert('Error de red al conectar con el servidor.');
         }
     }
@@ -1058,9 +1189,11 @@
                             <span class="fw-bold text-muted" id="garPerdidaLblId"></span>
                         </div>
                         <div class="fw-bold fs-6 text-dark mt-1" id="garPerdidaLblNombre"></div>
-                        <div class="text-muted mt-1"><strong>Falla reportada:</strong> <span id="garPerdidaLblFalla"></span></div>
+                        <div class="text-muted mt-1"><strong>Falla reportada:</strong> <span
+                                id="garPerdidaLblFalla"></span></div>
                         <div class="extra-small text-danger fw-semibold mt-1">
-                            <i class="fa-solid fa-circle-info me-1"></i>Este artículo dañado NO vuelve al stock bueno; queda registrado en el Historial de Pérdidas.
+                            <i class="fa-solid fa-circle-info me-1"></i>Este artículo dañado NO vuelve al stock bueno;
+                            queda registrado en el Historial de Pérdidas.
                         </div>
                     </div>
 
@@ -1068,7 +1201,9 @@
                     <div class="p-3 bg-light rounded-3 border mb-3">
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <label class="form-label small fw-bold text-dark mb-0">
-                                <span class="badge bg-success text-white me-1"><i class="fa-solid fa-arrow-right-from-bracket me-1"></i>2. SALE NUEVO DE STOCK</span>
+                                <span class="badge bg-success text-white me-1"><i
+                                        class="fa-solid fa-arrow-right-from-bracket me-1"></i>2. SALE NUEVO DE
+                                    STOCK</span>
                                 Accesorio por el cual se va a reponer *
                             </label>
                         </div>
@@ -1079,26 +1214,28 @@
                                     <i class="fa-solid fa-magnifying-glass"></i>
                                 </span>
                                 <input type="text" id="garPerdidaSearchInput" data-custom-search="true"
-                                       class="form-control border-start-0 border-end-0 fw-semibold"
-                                       placeholder="Escribe 2+ letras para buscar accesorio de reposición (SKU o nombre)..."
-                                       autocomplete="off"
-                                       oninput="filtrarDropdownReposicionGarantia(this.value)"
-                                       onfocus="if(this.value.trim().length >= 2) filtrarDropdownReposicionGarantia(this.value)">
-                                <button class="btn btn-white bg-white border border-start-0 text-muted px-2" type="button"
-                                        onclick="limpiarBuscadorReposicionGarantia()" title="Limpiar para buscar otro accesorio">
+                                    class="form-control border-start-0 border-end-0 fw-semibold"
+                                    placeholder="Escribe 2+ letras para buscar accesorio de reposición (SKU o nombre)..."
+                                    autocomplete="off" oninput="filtrarDropdownReposicionGarantia(this.value)"
+                                    onfocus="if(this.value.trim().length >= 2) filtrarDropdownReposicionGarantia(this.value)">
+                                <button class="btn btn-white bg-white border border-start-0 text-muted px-2"
+                                    type="button" onclick="limpiarBuscadorReposicionGarantia()"
+                                    title="Limpiar para buscar otro accesorio">
                                     <i class="fa-solid fa-xmark"></i>
                                 </button>
                             </div>
                             <!-- Lista desplegable instantánea desde 2 letras -->
-                            <div id="garPerdidaDropdown" class="list-group position-absolute w-100 shadow-lg border rounded-3 mt-1 d-none"
-                                 style="z-index: 1065; max-height: 230px; overflow-y: auto; background: #fff;">
+                            <div id="garPerdidaDropdown"
+                                class="list-group position-absolute w-100 shadow-lg border rounded-3 mt-1 d-none"
+                                style="z-index: 1065; max-height: 230px; overflow-y: auto; background: #fff;">
                             </div>
                         </div>
                         <div id="garPerdidaStockInfo" class="small mt-2 text-muted"></div>
                     </div>
 
                     <div class="mb-3" id="garPerdidaVarianteBox" style="display: none;">
-                        <label class="form-label small fw-bold text-primary">Subcategoría / Variante entregada en reposición *</label>
+                        <label class="form-label small fw-bold text-primary">Subcategoría / Variante entregada en
+                            reposición *</label>
                         <select name="variant_id" id="garPerdidaVariantId" class="form-select form-select-sm">
                             <option value="">-- Seleccionar Variante --</option>
                         </select>
@@ -1108,7 +1245,8 @@
                     <div class="row g-2 mb-3">
                         <div class="col-12">
                             <label class="form-label small fw-bold text-dark">Asesor Responsable *</label>
-                            <select name="asesor_id" id="garPerdidaAsesorId" class="form-select form-select-sm" required>
+                            <select name="asesor_id" id="garPerdidaAsesorId" class="form-select form-select-sm"
+                                required>
                                 <option value="">-- Seleccionar Asesor --</option>
                                 {% for asr in asesores_disponibles %}
                                 <option value="{{ asr.id }}">{{ asr.nombre }}</option>
@@ -1120,29 +1258,36 @@
                     <div class="row g-2 mb-3 align-items-center">
                         <div class="col-md-4">
                             <label class="form-label small fw-bold text-dark">Cantidad *</label>
-                            <input type="number" name="cantidad" class="form-control form-control-sm fw-bold" value="1" min="1" required>
+                            <input type="number" name="cantidad" class="form-control form-control-sm fw-bold" value="1"
+                                min="1" required>
                         </div>
                         <div class="col-md-8">
                             <label class="form-label small fw-bold text-dark">¿Qué hacer con el inventario?</label>
                             <select name="reponer_stock" class="form-select form-select-sm border-danger fw-semibold">
-                                <option value="1" selected>✅ Descontar 1 unidad nueva del stock (Entregar reposición al cliente)</option>
+                                <option value="1" selected>✅ Descontar 1 unidad nueva del stock (Entregar reposición al
+                                    cliente)</option>
                                 <option value="0">Solo registrar pérdida (Sin descontar unidad nueva del stock)</option>
                             </select>
                         </div>
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label small fw-bold text-dark">Soporte de Entrega / Reposición al Cliente *</label>
-                        <input type="text" name="soporte_entrega" class="form-control form-control-sm" value="Se recibe accesorio dañado por garantía y se entrega unidad nueva de reposición" required>
+                        <label class="form-label small fw-bold text-dark">Soporte de Entrega / Reposición al Cliente
+                            *</label>
+                        <input type="text" name="soporte_entrega" class="form-control form-control-sm"
+                            value="Se recibe accesorio dañado por garantía y se entrega unidad nueva de reposición"
+                            required>
                     </div>
 
                     <div class="mb-2">
                         <label class="form-label small fw-bold text-dark">Observaciones Adicionales (Opcional)</label>
-                        <textarea name="notas_resolucion" class="form-control form-control-sm" rows="2" placeholder="Ej: Se verificó que el cable/cargador no daba carga y se entregó uno nuevo sellado..."></textarea>
+                        <textarea name="notas_resolucion" class="form-control form-control-sm" rows="2"
+                            placeholder="Ej: Se verificó que el cable/cargador no daba carga y se entregó uno nuevo sellado..."></textarea>
                     </div>
                 </div>
                 <div class="modal-footer border-top py-2 bg-light">
-                    <button type="button" class="btn btn-light rounded-pill btn-sm px-3" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-light rounded-pill btn-sm px-3"
+                        data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-danger rounded-pill btn-sm px-4 fw-bold shadow-sm">
                         <i class="fa-solid fa-check-double me-1"></i> Enviar a Pérdidas y Reponer
                     </button>
@@ -1178,42 +1323,52 @@
                             <span><strong>Cliente:</strong> <span id="cambioGarLblCliente"></span></span>
                             <span><strong>Sede Origen:</strong> <span id="cambioGarLblSede"></span></span>
                         </div>
-                        <div class="text-muted mt-1"><strong>Motivo / Falla reportada:</strong> <span id="cambioGarLblFalla"></span></div>
+                        <div class="text-muted mt-1"><strong>Motivo / Falla reportada:</strong> <span
+                                id="cambioGarLblFalla"></span></div>
                     </div>
 
                     <!-- 2. Buscador Escribible y Selector Estricto por Categoría (Celulares vs Accesorios) -->
                     <div class="p-3 bg-primary-subtle bg-opacity-10 rounded-3 border border-primary-subtle mb-3">
                         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
                             <label class="form-label small fw-bold text-dark mb-0">
-                                <span class="badge bg-primary text-white me-1"><i class="fa-solid fa-rotate me-1"></i>2. PRODUCTO DE REEMPLAZO A ENTREGAR</span>
-                                <span id="cambioGarTipoTexto">Escribe para buscar el producto disponible en inventario *</span>
+                                <span class="badge bg-primary text-white me-1"><i class="fa-solid fa-rotate me-1"></i>2.
+                                    PRODUCTO DE REEMPLAZO A ENTREGAR</span>
+                                <span id="cambioGarTipoTexto">Escribe para buscar el producto disponible en inventario
+                                    *</span>
                             </label>
-                            <span class="badge bg-white text-primary border border-primary-subtle rounded-pill px-2.5 py-1" id="cambioGarScopeBadge"></span>
+                            <span
+                                class="badge bg-white text-primary border border-primary-subtle rounded-pill px-2.5 py-1"
+                                id="cambioGarScopeBadge"></span>
                         </div>
 
                         <input type="hidden" name="replacement_product_id" id="cambioGarProductIdHidden" required>
                         <div class="position-relative">
                             <div class="input-group input-group-sm shadow-sm">
-                                <span class="input-group-text bg-white text-muted"><i class="fa-solid fa-magnifying-glass"></i></span>
+                                <span class="input-group-text bg-white text-muted"><i
+                                        class="fa-solid fa-magnifying-glass"></i></span>
                                 <input type="text" id="cambioGarSearchInput" data-custom-search="true"
-                                       class="form-control fw-semibold"
-                                       placeholder="Escribe nombre, SKU, IMEI, modelo o sede para filtrar al instante..."
-                                       autocomplete="off"
-                                       oninput="filtrarDropdownCambioGarantia(this.value)"
-                                       onfocus="filtrarDropdownCambioGarantia(this.value)">
-                                <button class="btn btn-outline-secondary bg-white" type="button" onclick="limpiarBuscadorCambioGarantia()" title="Limpiar selección">
+                                    class="form-control fw-semibold"
+                                    placeholder="Escribe nombre, SKU, IMEI, modelo o sede para filtrar al instante..."
+                                    autocomplete="off" oninput="filtrarDropdownCambioGarantia(this.value)"
+                                    onfocus="filtrarDropdownCambioGarantia(this.value)">
+                                <button class="btn btn-outline-secondary bg-white" type="button"
+                                    onclick="limpiarBuscadorCambioGarantia()" title="Limpiar selección">
                                     <i class="fa-solid fa-xmark"></i>
                                 </button>
                             </div>
-                            <div id="cambioGarDropdown" class="list-group position-absolute w-100 shadow-lg border rounded-3 mt-1 d-none"
-                                 style="z-index: 1075; max-height: 250px; overflow-y: auto; background: #fff;">
+                            <div id="cambioGarDropdown"
+                                class="list-group position-absolute w-100 shadow-lg border rounded-3 mt-1 d-none"
+                                style="z-index: 1075; max-height: 250px; overflow-y: auto; background: #fff;">
                             </div>
                         </div>
 
                         <!-- Selector de Variante (si el accesorio elegido tiene variantes) -->
                         <div id="cambioGarVarianteBox" class="mt-2 d-none">
-                            <label class="form-label extra-small fw-bold text-primary mb-1">Variante / Color / Referencia *</label>
-                            <select name="replacement_variant_id" id="cambioGarVariantSelect" class="form-select form-select-sm border-primary" onchange="actualizarInfoVarianteCambio(this)">
+                            <label class="form-label extra-small fw-bold text-primary mb-1">Variante / Color /
+                                Referencia *</label>
+                            <select name="replacement_variant_id" id="cambioGarVariantSelect"
+                                class="form-select form-select-sm border-primary"
+                                onchange="actualizarInfoVarianteCambio(this)">
                                 <option value="">-- Seleccionar Variante --</option>
                             </select>
                         </div>
@@ -1243,14 +1398,12 @@
                             <div class="input-group input-group-sm shadow-sm">
                                 <span class="input-group-text bg-white fw-bold text-success">$</span>
                                 <input type="text" name="excedente" id="cambioGarExcedenteInput"
-                                       class="form-control fw-bold text-dark"
-                                       value="0"
-                                       inputmode="numeric"
-                                       oninput="formatearInputMilesCambio(this)"
-                                       required>
+                                    class="form-control fw-bold text-dark" value="0" inputmode="numeric"
+                                    oninput="formatearInputMilesCambio(this)" required>
                             </div>
                             <small class="text-muted" style="font-size: 0.72rem;">
-                                Deja en <strong>0</strong> si es cambio mano a mano. Si es mayor a 0, genera factura e ingreso en caja del local.
+                                Deja en <strong>0</strong> si es cambio mano a mano. Si es mayor a 0, genera factura e
+                                ingreso en caja del local.
                             </small>
                         </div>
 
@@ -1258,7 +1411,8 @@
                             <label class="form-label small fw-bold text-dark mb-1">
                                 <i class="fa-solid fa-credit-card text-primary me-1"></i> Método de Pago (Excedente) *
                             </label>
-                            <select name="metodo_pago" id="cambioGarMetodoPago" class="form-select form-select-sm fw-semibold shadow-sm">
+                            <select name="metodo_pago" id="cambioGarMetodoPago"
+                                class="form-select form-select-sm fw-semibold shadow-sm">
                                 <option value="efectivo">💵 Efectivo (Caja del Local)</option>
                                 <option value="bancolombia">🏦 Bancolombia</option>
                                 <option value="nequi">📱 Nequi</option>
@@ -1273,14 +1427,16 @@
 
                     <div class="mb-2">
                         <label class="form-label small fw-bold text-dark mb-1">
-                            <i class="fa-solid fa-clipboard-list text-muted me-1"></i> Observaciones / Nota de Auditoría (Opcional)
+                            <i class="fa-solid fa-clipboard-list text-muted me-1"></i> Observaciones / Nota de Auditoría
+                            (Opcional)
                         </label>
                         <textarea name="nota_cambio" id="cambioGarNota" class="form-control form-control-sm" rows="2"
-                                  placeholder="Ej: Se autoriza cambio mano a mano por falla en placa, o cliente realiza upgrade pagando excedente..."></textarea>
+                            placeholder="Ej: Se autoriza cambio mano a mano por falla en placa, o cliente realiza upgrade pagando excedente..."></textarea>
                     </div>
                 </div>
                 <div class="modal-footer border-top py-2 bg-light">
-                    <button type="button" class="btn btn-light rounded-pill btn-sm px-3" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-light rounded-pill btn-sm px-3"
+                        data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-primary rounded-pill btn-sm px-4 fw-bold shadow-sm">
                         <i class="fa-solid fa-check-double me-1"></i> Confirmar Entrega de Cambio
                     </button>
@@ -1295,23 +1451,23 @@
 
     const CELULARES_CAMBIO_LIST = [
         {% for cel in celulares_disponibles %}
-        {% set sede_info = sede_celular_map.get(cel.id, {}) %}
-        {
-            id: {{ cel.id }},
-            tipo: 'celular',
-            nombre: {{ (cel.nombre or '')|tojson }},
-            code: {{ (cel.imei or cel.sku or '')|tojson }},
-            memoria: {{ (cel.memoria or '')|tojson }},
-            color: {{ (cel.color or '')|tojson }},
-            sede_nombre: {{ (sede_info.get('branch_nombre', 'Inventario'))|tojson }},
-            precio_sugerido: {{ (cel.precio_sugerido or 0)|float }},
-            stock: 1,
+    {% set sede_info = sede_celular_map.get(cel.id, {}) %}
+    {
+        id: { { cel.id } },
+        tipo: 'celular',
+            nombre: { { (cel.nombre or '')| tojson } },
+        code: { { (cel.imei or cel.sku or '')| tojson } },
+        memoria: { { (cel.memoria or '')| tojson } },
+        color: { { (cel.color or '')| tojson } },
+        sede_nombre: { { (sede_info.get('branch_nombre', 'Inventario')) | tojson } },
+        precio_sugerido: { { (cel.precio_sugerido or 0)| float } },
+        stock: 1,
             variantes: []
-        }{% if not loop.last %},{% endif %}
-        {% endfor %}
+    } {% if not loop.last %}, {% endif %}
+    {% endfor %}
     ];
 
-    const ACCESORIOS_CAMBIO_LIST = {{ accesorios_cambio_data|tojson|safe }};
+    const ACCESORIOS_CAMBIO_LIST = {{ accesorios_cambio_data| tojson | safe }};
     let cambioEsCelularActual = true;
     let cambioItemSeleccionadoActual = null;
 
@@ -1460,7 +1616,7 @@
         dropdown.classList.remove('d-none');
     }
 
-    document.addEventListener('click', function(e) {
+    document.addEventListener('click', function (e) {
         const dd = document.getElementById('cambioGarDropdown');
         const inp = document.getElementById('cambioGarSearchInput');
         if (dd && inp && !dd.contains(e.target) && e.target !== inp && !e.target.closest('[onclick="limpiarBuscadorCambioGarantia()"]')) {
@@ -1517,7 +1673,7 @@
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
 
-    document.getElementById('formDarCambioGarantia')?.addEventListener('submit', function(e) {
+    document.getElementById('formDarCambioGarantia')?.addEventListener('submit', function (e) {
         const pid = (document.getElementById('cambioGarProductIdHidden')?.value || '').trim();
         if (!pid) {
             e.preventDefault();
@@ -1571,44 +1727,53 @@
                     <div class="row g-2 mb-3" id="reingGarSpecsCelularBox">
                         <div class="col-4">
                             <label class="form-label extra-small fw-bold">Capacidad</label>
-                            <input type="text" name="memoria" id="reingGarMemoria" class="form-control form-control-sm" placeholder="128GB">
+                            <input type="text" name="memoria" id="reingGarMemoria" class="form-control form-control-sm"
+                                placeholder="128GB">
                         </div>
                         <div class="col-4">
                             <label class="form-label extra-small fw-bold">Color</label>
-                            <input type="text" name="color" id="reingGarColor" class="form-control form-control-sm" placeholder="Negro">
+                            <input type="text" name="color" id="reingGarColor" class="form-control form-control-sm"
+                                placeholder="Negro">
                         </div>
                         <div class="col-4">
                             <label class="form-label extra-small fw-bold">Batería (%)</label>
-                            <input type="text" name="bateria" id="reingGarBateria" class="form-control form-control-sm" placeholder="88%">
+                            <input type="text" name="bateria" id="reingGarBateria" class="form-control form-control-sm"
+                                placeholder="88%">
                         </div>
                     </div>
 
                     <div class="row g-2 mb-3 bg-light p-2 rounded-3 border">
                         <div class="col-4">
                             <label class="form-label extra-small fw-bold text-danger">Costo ($)</label>
-                            <input type="number" step="1000" name="precio_costo" id="reingGarCosto" class="form-control form-control-sm" value="0">
+                            <input type="text" inputmode="numeric" name="precio_costo" id="reingGarCosto"
+                                class="form-control form-control-sm cop-miles-input" value="0">
                         </div>
                         <div class="col-4">
                             <label class="form-label extra-small fw-bold text-primary">Mínimo ($)</label>
-                            <input type="number" step="1000" name="precio_minimo" id="reingGarMinimo" class="form-control form-control-sm" value="0">
+                            <input type="text" inputmode="numeric" name="precio_minimo" id="reingGarMinimo"
+                                class="form-control form-control-sm cop-miles-input" value="0">
                         </div>
                         <div class="col-4">
                             <label class="form-label extra-small fw-bold text-success">Sugerido ($)</label>
-                            <input type="number" step="1000" name="precio_sugerido" id="reingGarSugerido" class="form-control form-control-sm fw-bold" value="0">
+                            <input type="text" inputmode="numeric" name="precio_sugerido" id="reingGarSugerido"
+                                class="form-control form-control-sm fw-bold cop-miles-input" value="0">
                         </div>
                     </div>
 
                     <div class="mb-2">
                         <label class="form-label small fw-bold">Nota de Reingreso</label>
-                        <textarea name="nota_reingreso" class="form-control form-control-sm" rows="2" placeholder="Ej: Revisado y reparado en taller, queda listo para exhibición y venta..."></textarea>
+                        <textarea name="nota_reingreso" class="form-control form-control-sm" rows="2"
+                            placeholder="Ej: Revisado y reparado en taller, queda listo para exhibición y venta..."></textarea>
                     </div>
                 </div>
                 <div class="modal-footer border-top py-2 bg-light d-flex justify-content-between">
-                    <button type="button" class="btn btn-outline-danger rounded-pill btn-sm px-3" onclick="marcarBajaGarantia()">
+                    <button type="button" class="btn btn-outline-danger rounded-pill btn-sm px-3"
+                        onclick="marcarBajaGarantia()">
                         <i class="fa-solid fa-ban me-1"></i> Dar de Baja
                     </button>
                     <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-light rounded-pill btn-sm px-3" data-bs-dismiss="modal">Cancelar</button>
+                        <button type="button" class="btn btn-light rounded-pill btn-sm px-3"
+                            data-bs-dismiss="modal">Cancelar</button>
                         <button type="submit" class="btn btn-success rounded-pill btn-sm px-4 fw-bold shadow-sm">
                             <i class="fa-solid fa-check me-1"></i> Enviar a Inventario
                         </button>

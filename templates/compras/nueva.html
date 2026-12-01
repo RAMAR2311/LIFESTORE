@@ -416,7 +416,7 @@
     }
 
     function actualizarCosto(index, val) {
-        const costo = parseFloat(val) || 0;
+        const costo = (window.parseCOP ? window.parseCOP(val) : parseFloat(String(val || '').replace(/\./g, ''))) || 0;
         itemsCompra[index].costo_unitario = costo >= 0 ? costo : 0;
         renderizarTotales();
     }
@@ -486,10 +486,9 @@
                     <td>
                         <div class="input-group input-group-sm">
                             <span class="input-group-text bg-white">$</span>
-                            <input type="number" class="form-control text-end font-mono" 
-                                   step="100" min="0" value="${it.costo_unitario}" 
-                                   onchange="actualizarCosto(${idx}, this.value)"
-                                   onkeyup="actualizarCosto(${idx}, this.value)">
+                            <input type="text" inputmode="numeric" class="form-control text-end font-mono cop-miles-input" 
+                                   value="${Math.round(it.costo_unitario || 0)}" 
+                                   onchange="actualizarCosto(${idx}, this.value)">
                         </div>
                     </td>
                     <td class="text-end font-mono fw-bold price-display" id="subtotal_${idx}">
@@ -539,7 +538,7 @@
 
     function formatCOP(val) {
         if (!val && val !== 0) return '0';
-        return Math.round(val).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+        return Math.round(val).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
     }
 
     // Catálogo completo de Modelos para Apple, Samsung, Xiaomi, Motorola y otras marcas
@@ -830,9 +829,9 @@
 
         let payload = {
             tipo_inventario: tipoInv,
-            costo: parseFloat(document.getElementById('rapido_costo').value) || 0,
-            precio_sugerido: parseFloat(document.getElementById('rapido_precio_sugerido').value) || 0,
-            precio_minimo: parseFloat(document.getElementById('rapido_precio_minimo').value) || 0
+            costo: (window.parseCOP ? window.parseCOP(document.getElementById('rapido_costo').value) : parseFloat(document.getElementById('rapido_costo').value.replace(/\./g, ''))) || 0,
+            precio_sugerido: (window.parseCOP ? window.parseCOP(document.getElementById('rapido_precio_sugerido').value) : parseFloat(document.getElementById('rapido_precio_sugerido').value.replace(/\./g, ''))) || 0,
+            precio_minimo: (window.parseCOP ? window.parseCOP(document.getElementById('rapido_precio_minimo').value) : parseFloat(document.getElementById('rapido_precio_minimo').value.replace(/\./g, ''))) || 0
         };
 
         if (esCelular) {
@@ -1034,15 +1033,15 @@
                     <div class="row g-2">
                         <div class="col-md-4">
                             <label class="form-label small text-muted mb-1">Costo Unitario ($)</label>
-                            <input type="number" id="rapido_costo" class="form-control font-mono fw-bold" placeholder="0" step="100">
+                            <input type="text" inputmode="numeric" id="rapido_costo" class="form-control font-mono fw-bold cop-miles-input" placeholder="0">
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small text-muted mb-1">Precio Sugerido Venta ($)</label>
-                            <input type="number" id="rapido_precio_sugerido" class="form-control font-mono text-success fw-bold" placeholder="0" step="100">
+                            <input type="text" inputmode="numeric" id="rapido_precio_sugerido" class="form-control font-mono text-success fw-bold cop-miles-input" placeholder="0">
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small text-muted mb-1">Precio Mínimo ($)</label>
-                            <input type="number" id="rapido_precio_minimo" class="form-control font-mono" placeholder="0" step="100">
+                            <input type="text" inputmode="numeric" id="rapido_precio_minimo" class="form-control font-mono cop-miles-input" placeholder="0">
                         </div>
                     </div>
                 </div>

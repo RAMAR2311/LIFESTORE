@@ -63,15 +63,15 @@
                                         </div>
                                         <div class="col-md-2">
                                             <label class="form-label small fw-bold">Costo</label>
-                                            <input type="number" step="1" name="v_costo[]" class="form-control form-control-sm" value="{{ "%.0f"|format(v.precio_costo|float) if v.precio_costo else '' }}">
+                                            <input type="text" inputmode="numeric" name="v_costo[]" class="form-control form-control-sm cop-miles-input" value="{{ "%.0f"|format(v.precio_costo|float) if v.precio_costo else '' }}">
                                         </div>
                                         <div class="col-md-2">
                                             <label class="form-label small fw-bold">P. Min</label>
-                                            <input type="number" step="1" name="v_min[]" class="form-control form-control-sm" value="{{ "%.0f"|format(v.precio_minimo|float) if v.precio_minimo else '' }}">
+                                            <input type="text" inputmode="numeric" name="v_min[]" class="form-control form-control-sm cop-miles-input" value="{{ "%.0f"|format(v.precio_minimo|float) if v.precio_minimo else '' }}">
                                         </div>
                                         <div class="col-md-2">
                                             <label class="form-label small fw-bold">P. Sug</label>
-                                            <input type="number" step="1" name="v_sug[]" class="form-control form-control-sm" value="{{ "%.0f"|format(v.precio_sugerido|float) if v.precio_sugerido else '' }}">
+                                            <input type="text" inputmode="numeric" name="v_sug[]" class="form-control form-control-sm cop-miles-input" value="{{ "%.0f"|format(v.precio_sugerido|float) if v.precio_sugerido else '' }}">
                                         </div>
                                         <div class="col-md-1 text-end">
                                             <button type="button" class="btn btn-sm btn-link text-danger remove-variant" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
@@ -92,21 +92,21 @@
                             <label class="form-label fw-bold text-brand-black text-truncate">Costo Compra (Base)</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-white border-0">$</span>
-                                <input type="number" step="1" class="form-control bg-light border-0" name="precio_costo" value="{{ "%.0f"|format(producto.precio_costo|float) if producto else '0' }}">
+                                <input type="text" inputmode="numeric" class="form-control bg-light border-0 cop-miles-input" name="precio_costo" value="{{ "%.0f"|format(producto.precio_costo|float) if producto else '0' }}">
                             </div>
                         </div>
                         <div class="col-md-3 mt-4">
                             <label class="form-label fw-bold text-brand-black text-truncate">Precio Mínimo (Base)</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-white border-0">$</span>
-                                <input type="number" step="1" class="form-control bg-light border-0" name="precio_minimo" value="{{ "%.0f"|format(producto.precio_minimo|float) if producto else '0' }}">
+                                <input type="text" inputmode="numeric" class="form-control bg-light border-0 cop-miles-input" name="precio_minimo" value="{{ "%.0f"|format(producto.precio_minimo|float) if producto else '0' }}">
                             </div>
                         </div>
                         <div class="col-md-3 mt-4">
                             <label class="form-label fw-bold text-brand-black text-truncate">Precio Sugerido (Base)</label>
                             <div class="input-group">
                                 <span class="input-group-text bg-white border-0">$</span>
-                                <input type="number" step="1" class="form-control bg-light border-0" name="precio_sugerido" value="{{ "%.0f"|format(producto.precio_sugerido|float) if producto else '0' }}">
+                                <input type="text" inputmode="numeric" class="form-control bg-light border-0 cop-miles-input" name="precio_sugerido" value="{{ "%.0f"|format(producto.precio_sugerido|float) if producto else '0' }}">
                             </div>
                         </div>
                     </div>
@@ -152,15 +152,15 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label small fw-bold">Costo</label>
-                <input type="number" step="1" name="v_costo[]" class="form-control form-control-sm" placeholder="Opcional">
+                <input type="text" inputmode="numeric" name="v_costo[]" class="form-control form-control-sm cop-miles-input" placeholder="Opcional">
             </div>
             <div class="col-md-2">
                 <label class="form-label small fw-bold">P. Min</label>
-                <input type="number" step="1" name="v_min[]" class="form-control form-control-sm" placeholder="Opcional">
+                <input type="text" inputmode="numeric" name="v_min[]" class="form-control form-control-sm cop-miles-input" placeholder="Opcional">
             </div>
             <div class="col-md-2">
                 <label class="form-label small fw-bold">P. Sug</label>
-                <input type="number" step="1" name="v_sug[]" class="form-control form-control-sm" placeholder="Opcional">
+                <input type="text" inputmode="numeric" name="v_sug[]" class="form-control form-control-sm cop-miles-input" placeholder="Opcional">
             </div>
             <div class="col-md-1 text-end">
                 <button type="button" class="btn btn-sm btn-link text-danger remove-variant" title="Eliminar"><i class="fa-solid fa-trash"></i></button>

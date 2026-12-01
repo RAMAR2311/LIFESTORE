@@ -1865,7 +1865,7 @@
             return;
         }
         if (campo === 'monto') {
-            pagosMixtos[index].monto = parseFloat(valor) || 0;
+            pagosMixtos[index].monto = (window.parseCOP ? window.parseCOP(valor) : parseFloat(String(valor || '').replace(/\./g, ''))) || 0;
         }
         if (campo === 'provider_id') {
             pagosMixtos[index].provider_id = valor ? parseInt(valor) : null;
@@ -2004,7 +2004,7 @@
                     </select>
                     <div class="input-group input-group-sm shadow-sm" style="flex: 1.5;">
                         <span class="input-group-text pos-input border-0 text-muted">$</span>
-                        <input type="number" class="form-control pos-input border-0 fw-bold text-end text-brand-black" value="${pago.monto || ''}" placeholder="0" onchange="actualizarPagoParcial(${index}, 'monto', this.value)" onkeyup="actualizarPagoParcial(${index}, 'monto', this.value)">
+                        <input type="text" inputmode="numeric" class="form-control pos-input border-0 fw-bold text-end text-brand-black cop-miles-input" value="${pago.monto > 0 ? Math.round(pago.monto) : ''}" placeholder="0" onchange="actualizarPagoParcial(${index}, 'monto', this.value)" onkeyup="actualizarPagoParcial(${index}, 'monto', this.value)">
                     </div>
                     <button type="button" class="btn btn-sm text-danger border-0 bg-transparent p-1" onclick="eliminarPagoParcial(${index})">
                         <i class="fa-solid fa-circle-xmark fs-5"></i>

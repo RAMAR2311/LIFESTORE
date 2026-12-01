@@ -76,7 +76,7 @@
                 <div id="gastos-lineas-container">
                     <div class="row g-2 align-items-center mb-2 linea-gasto">
                         <div class="col-5">
-                            <input type="number" step="1" min="0" name="monto[]" class="form-control bg-light border-0" placeholder="Monto $" required>
+                            <input type="text" inputmode="numeric" name="monto[]" class="form-control bg-light border-0 cop-miles-input" placeholder="Monto $" required>
                         </div>
                         <div class="col-5">
                             <select name="metodo_pago[]" class="form-select bg-light border-0" required>
@@ -226,7 +226,7 @@ document.addEventListener('DOMContentLoaded', function() {
             nuevaLinea.className = 'row g-2 align-items-center mb-2 linea-gasto';
             nuevaLinea.innerHTML = `
                 <div class="col-5">
-                    <input type="number" step="1" min="0" name="monto[]" class="form-control bg-light border-0" placeholder="Monto $" required>
+                    <input type="text" inputmode="numeric" name="monto[]" class="form-control bg-light border-0 cop-miles-input" placeholder="Monto $" required>
                 </div>
                 <div class="col-5">
                     <select name="metodo_pago[]" class="form-select bg-light border-0" required>

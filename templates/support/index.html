@@ -493,7 +493,7 @@
                             </label>
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text">$</span>
-                                <input type="number" step="1000" min="0" id="edit_{{ s.id }}_costo" name="costo_reparacion" class="form-control fw-bold" value="{{ (s.costo_reparacion or 0)|int }}" oninput="recalcularRentabilidad('edit_{{ s.id }}')">
+                                <input type="text" inputmode="numeric" id="edit_{{ s.id }}_costo" name="costo_reparacion" class="form-control fw-bold cop-miles-input" value="{{ (s.costo_reparacion or 0)|int }}" oninput="recalcularRentabilidad('edit_{{ s.id }}')">
                             </div>
                         </div>
                         {% if s.origen != 'RETOMA' %}
@@ -501,7 +501,7 @@
                             <label class="form-label small fw-bold text-primary">Precio al Cliente ($)</label>
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text">$</span>
-                                <input type="number" step="1000" min="0" id="edit_{{ s.id }}_precio" name="precio_cliente" class="form-control fw-bold" value="{{ (s.precio_cliente or 0)|int }}" oninput="recalcularRentabilidad('edit_{{ s.id }}')">
+                                <input type="text" inputmode="numeric" id="edit_{{ s.id }}_precio" name="precio_cliente" class="form-control fw-bold cop-miles-input" value="{{ (s.precio_cliente or 0)|int }}" oninput="recalcularRentabilidad('edit_{{ s.id }}')">
                             </div>
                         </div>
                         <div class="col-12">
@@ -756,14 +756,14 @@
                                 <label class="form-label extra-small fw-bold text-muted">Costo para el Local ($)</label>
                                 <div class="input-group input-group-sm">
                                     <span class="input-group-text">$</span>
-                                    <input type="number" step="1000" min="0" id="ext_new_costo" name="costo_reparacion" class="form-control" value="0" oninput="recalcularRentabilidad('ext_new')">
+                                    <input type="text" inputmode="numeric" id="ext_new_costo" name="costo_reparacion" class="form-control cop-miles-input" value="0" oninput="recalcularRentabilidad('ext_new')">
                                 </div>
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label extra-small fw-bold text-primary">Precio al Cliente ($)</label>
                                 <div class="input-group input-group-sm">
                                     <span class="input-group-text">$</span>
-                                    <input type="number" step="1000" min="0" id="ext_new_precio" name="precio_cliente" class="form-control fw-bold" value="0" oninput="recalcularRentabilidad('ext_new')">
+                                    <input type="text" inputmode="numeric" id="ext_new_precio" name="precio_cliente" class="form-control fw-bold cop-miles-input" value="0" oninput="recalcularRentabilidad('ext_new')">
                                 </div>
                             </div>
                             <div class="col-md-4">
@@ -856,11 +856,11 @@
                         </div>
                         <div class="col-md-2">
                             <label class="form-label extra-small fw-bold text-muted">Costo Base ($)</label>
-                            <input type="number" step="1000" min="0" id="cat_new_costo" name="costo_base" class="form-control form-control-sm" value="0" oninput="recalcularRentabilidad('cat_new')">
+                            <input type="text" inputmode="numeric" id="cat_new_costo" name="costo_base" class="form-control form-control-sm cop-miles-input" value="0" oninput="recalcularRentabilidad('cat_new')">
                         </div>
                         <div class="col-md-2">
                             <label class="form-label extra-small fw-bold text-primary">Precio Sugerido ($)</label>
-                            <input type="number" step="1000" min="0" id="cat_new_precio" name="precio_sugerido" class="form-control form-control-sm fw-bold" value="0" oninput="recalcularRentabilidad('cat_new')" required>
+                            <input type="text" inputmode="numeric" id="cat_new_precio" name="precio_sugerido" class="form-control form-control-sm fw-bold cop-miles-input" value="0" oninput="recalcularRentabilidad('cat_new')" required>
                         </div>
                         <div class="col-md-3">
                             <label class="form-label extra-small fw-bold text-muted">Conversión Rentabilidad</label>
@@ -931,20 +931,22 @@
 
 <script>
 function formatCOPQuick(n) {
-    return '$' + Math.round(Number(n) || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const num = Math.round(Number(n) || 0);
+    const sign = num < 0 ? '-' : '';
+    return (sign ? '-$' : '$') + Math.abs(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
 function recalcularRentabilidad(prefix) {
     const cEl = document.getElementById(prefix + '_costo');
     const pEl = document.getElementById(prefix + '_precio');
     const prevEl = document.getElementById(prefix + '_preview');
-    if (!cEl || !pEl || !prevEl) return;
+    if (!cEl || !prevEl) return;
 
-    const costo = parseFloat(cEl.value) || 0;
-    const precio = parseFloat(pEl.value) || 0;
+    const costo = (window.parseCOP ? window.parseCOP(cEl.value) : parseFloat(String(cEl.value || '').replace(/\./g, ''))) || 0;
+    const precio = pEl ? ((window.parseCOP ? window.parseCOP(pEl.value) : parseFloat(String(pEl.value || '').replace(/\./g, ''))) || 0) : 0;
     const ganancia = precio - costo;
     const pct = precio > 0 ? ((ganancia / precio) * 100).toFixed(1) : '0.0';
-    const signo = ganancia >= 0 ? '+' : '';
+    const signo = ganancia > 0 ? '+' : '';
     const colorClass = ganancia > 0 ? 'text-success' : (ganancia === 0 ? 'text-secondary' : 'text-danger');
 
     if (prevEl.querySelector('.fw-bold')) {
@@ -967,8 +969,14 @@ function alCambiarServicioCatalogo(selectEl, prefix) {
     const cEl = document.getElementById(prefix + '_costo');
     const pEl = document.getElementById(prefix + '_precio');
     const tEl = document.getElementById(prefix + '_tipo');
-    if (cEl) cEl.value = costo;
-    if (pEl) pEl.value = precio;
+    if (cEl) {
+        cEl.value = costo;
+        if (window.formatInputCOP) window.formatInputCOP(cEl);
+    }
+    if (pEl) {
+        pEl.value = precio;
+        if (window.formatInputCOP) window.formatInputCOP(pEl);
+    }
     if (tEl && nombre) tEl.value = nombre;
     recalcularRentabilidad(prefix);
 }
