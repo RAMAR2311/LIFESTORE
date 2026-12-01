@@ -861,12 +861,10 @@ def upload_comprobante_abono():
         'url': f"/static/{relative_path}"
     })
 
-# Ruta para la Impresión del formato de Factura/Recibo POS y Garantía Multisede
+# Ruta para la Impresión del formato de Factura/Recibo POS y Garantía Multisede (accesible para enlace enviado al cliente)
 @sales_bp.route('/recibo/<int:sale_id>', methods=['GET'])
 def imprimir_ticket(sale_id):
-    from services.public_links import validar_acceso_documento, generar_token_documento
-    if not validar_acceso_documento('sale', sale_id, request.args.get('t')):
-        return redirect(url_for('auth_bp.login', next=request.full_path))
+    from services.public_links import generar_token_documento
 
     # Regla: Retorna 404 si alguien ingresa un ID falso
     venta = Sale.query.get_or_404(sale_id)
@@ -885,9 +883,7 @@ def imprimir_ticket(sale_id):
 
 @sales_bp.route('/factura/<int:sale_id>', methods=['GET'])
 def imprimir_factura(sale_id):
-    from services.public_links import validar_acceso_documento, generar_token_documento
-    if not validar_acceso_documento('sale', sale_id, request.args.get('t')):
-        return redirect(url_for('auth_bp.login', next=request.full_path))
+    from services.public_links import generar_token_documento
 
     venta = Sale.query.get_or_404(sale_id)
     public_token = generar_token_documento('sale', venta.id)

@@ -290,10 +290,8 @@ def registrar_externo():
 
 @support_bp.route('/ticket-recepcion/<int:id>', methods=['GET'])
 def ticket_recepcion(id):
-    """Tirilla térmica 80mm de recepción de equipo en Soporte Técnico."""
-    from services.public_links import validar_acceso_documento, generar_token_documento
-    if not validar_acceso_documento('support', id, request.args.get('t')):
-        return redirect(url_for('auth_bp.login', next=request.full_path))
+    """Tirilla térmica 80mm de recepción de equipo en Soporte Técnico (accesible por enlace al cliente)."""
+    from services.public_links import generar_token_documento
 
     servicio = TechnicalService.query.get_or_404(id)
     public_token = generar_token_documento('support', servicio.id)

@@ -202,12 +202,10 @@
         <p
             style="font-weight: bold; margin: 0 0 3px 0; text-transform: uppercase; font-size: 0.72rem; letter-spacing: 0.5px;">
             CUSTODIA Y TRAZABILIDAD</p>
-        <div><strong>Recibido en punto de venta por:</strong> {{ warranty.recibido_por.nombre_completo or
-            warranty.recibido_por.username if warranty.recibido_por else 'Asesor de Tienda' }}</div>
+        <div><strong>Recibido en punto de venta por:</strong> {{ warranty.recibido_por.nombre if warranty.recibido_por else 'Asesor de Tienda' }}</div>
         {% if warranty.entregado_por %}
         <div style="margin-top: 2px; color: #155724; font-weight: bold;">
-            <strong>Entregado a conformidad por:</strong> {{ warranty.entregado_por.nombre_completo or
-            warranty.entregado_por.username }}
+            <strong>Entregado a conformidad por:</strong> {{ warranty.entregado_por.nombre }}
         </div>
         <div><strong>Fecha de Entrega:</strong> {{ warranty.fecha_entrega.strftime('%d/%m/%Y %I:%M %p') if
             warranty.fecha_entrega else '-' }}</div>
@@ -287,12 +285,11 @@
     </div>
 
     <div class="signature-box mt-3">
-        Recibe en Punto de Venta: {{ warranty.recibido_por.nombre_completo or warranty.recibido_por.username if
-        warranty.recibido_por else 'Soporte Técnico' }}
+        Recibe en Punto de Venta: {{ warranty.recibido_por.nombre if warranty.recibido_por else 'Soporte Técnico' }}
     </div>
     {% if warranty.entregado_por %}
     <div class="signature-box mt-3" style="border-top-color: #155724;">
-        Entregado a Conformidad por: {{ warranty.entregado_por.nombre_completo or warranty.entregado_por.username }}
+        Entregado a Conformidad por: {{ warranty.entregado_por.nombre }}
     </div>
     {% endif %}
 

@@ -348,9 +348,7 @@ def create_warranty():
 
 @warranties_bp.route('/ticket/<int:id>')
 def ticket(id):
-    from services.public_links import validar_acceso_documento, generar_token_documento
-    if not validar_acceso_documento('warranty', id, request.args.get('t')):
-        return redirect(url_for('auth_bp.login', next=request.full_path))
+    from services.public_links import generar_token_documento
 
     warranty = Warranty.query.get_or_404(id)
     public_token = generar_token_documento('warranty', warranty.id)

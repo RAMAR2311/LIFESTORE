@@ -289,10 +289,26 @@
         border-color: #60A5FA !important;
         box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.2) !important;
     }
+    .login-input-group .form-control:-webkit-autofill,
+    .login-input-group .form-control:-webkit-autofill:hover,
+    .login-input-group .form-control:-webkit-autofill:focus {
+        -webkit-box-shadow: 0 0 0 1000px #F8FAFC inset !important;
+        -webkit-text-fill-color: #0F172A !important;
+        transition: background-color 5000s ease-in-out 0s;
+    }
     [data-theme="dark"] .login-input-group .form-control {
         background: transparent !important;
         color: #FFFFFF !important;
         -webkit-text-fill-color: #FFFFFF !important;
+    }
+    [data-theme="dark"] .login-input-group .form-control:-webkit-autofill,
+    [data-theme="dark"] .login-input-group .form-control:-webkit-autofill:hover,
+    [data-theme="dark"] .login-input-group .form-control:-webkit-autofill:focus {
+        -webkit-box-shadow: 0 0 0 1000px #1E293B inset !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+    }
+    [data-theme="dark"] .brand-side-white h2 {
+        color: #F8FAFC !important;
     }
     [data-theme="dark"] .login-input-group .form-control::placeholder {
         color: #64748B !important;
