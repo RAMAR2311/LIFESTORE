@@ -309,10 +309,41 @@ def procesar_venta():
                         tech_ord.sale_id = nueva_venta.id
                         tech_ord.precio_cliente = precio_venta_final
                         tech_ord.costo_reparacion = costo_srv
+                        if not tech_ord.cliente_nombre and (cliente_req.get('nombre') or '').strip():
+                            tech_ord.cliente_nombre = (cliente_req.get('nombre') or '').strip()
+                        if not tech_ord.cliente_documento and (cliente_req.get('documento') or '').strip():
+                            tech_ord.cliente_documento = (cliente_req.get('documento') or '').strip()
+                        if not tech_ord.cliente_telefono and (cliente_req.get('telefono') or '').strip():
+                            tech_ord.cliente_telefono = (cliente_req.get('telefono') or '').strip()
                         if tech_ord.estado != 'ENTREGADO':
                             tech_ord.estado = 'ENTREGADO'
                             tech_ord.fecha_salida = fecha_venta_obj
                             tech_ord.resolved_by_id = current_user.id
+                else:
+                    # Registrar automáticamente el servicio facturado desde Caja en Soporte Técnico para mantener trazabilidad completa
+                    nuevo_ts = TechnicalService(
+                        origen='EXTERNO',
+                        branch_id=sale_branch_id,
+                        service_catalog_id=int(svc_cat_id) if svc_cat_id else None,
+                        sale_id=nueva_venta.id,
+                        asesor_id=asesor_id,
+                        created_by_id=current_user.id,
+                        resolved_by_id=current_user.id,
+                        cliente_nombre=(cliente_req.get('nombre') or '').strip(),
+                        cliente_documento=(cliente_req.get('documento') or '').strip(),
+                        cliente_telefono=(cliente_req.get('telefono') or '').strip(),
+                        modelo='Servicio en Caja',
+                        motivo_falla=nombre_servicio,
+                        tipo_arreglo=nombre_servicio,
+                        estado='ENTREGADO',
+                        costo_reparacion=costo_srv,
+                        precio_cliente=precio_venta_final,
+                        fecha_ingreso=fecha_venta_obj,
+                        fecha_salida=fecha_venta_obj
+                    )
+                    db.session.add(nuevo_ts)
+                    db.session.flush()
+                    detalle.technical_service_id = nuevo_ts.id
 
             elif es_manual:
                 # Producto manual (prestado) — no descuenta stock

@@ -2021,6 +2021,7 @@
             carrito = [];
             pagosMixtos = [];
             retomasLista = [];
+            prefillSupportClient = null;
             if (document.getElementById('cliente_nombre')) document.getElementById('cliente_nombre').value = '';
             if (document.getElementById('cliente_documento')) document.getElementById('cliente_documento').value = '';
             if (document.getElementById('cliente_telefono')) document.getElementById('cliente_telefono').value = '';
@@ -2938,6 +2939,7 @@ function eliminarRetomaActual() {
                 carrito = [];
                 retomasLista = [];
                 pagosMixtos = [];
+                prefillSupportClient = null;
                 
                 if (document.getElementById('cliente_nombre')) document.getElementById('cliente_nombre').value = '';
                 if (document.getElementById('cliente_documento')) document.getElementById('cliente_documento').value = '';

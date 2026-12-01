@@ -199,7 +199,7 @@
                     <tr>
                         <td class="ps-4">
                             {% if es_facturable %}
-                            <input type="checkbox" class="form-check-input chk-soporte-facturar" value="{{ s.id }}" onchange="actualizarBotonFacturarSoporte()" title="Incluir orden #{{ s.id }} en factura conjunta">
+                            <input type="checkbox" class="form-check-input chk-soporte-facturar" value="{{ s.id }}" data-monto="{{ (s.precio_cliente or 0)|float }}" onchange="actualizarBotonFacturarSoporte()" title="Incluir orden #{{ s.id }} en factura conjunta">
                             {% endif %}
                         </td>
                         <!-- Ingreso & Sede -->
@@ -984,7 +984,8 @@ function actualizarBotonFacturarSoporte() {
     const btn = document.getElementById('btnFacturarSeleccionados');
     const countEl = document.getElementById('countSeleccionadosSoporte');
     if (!btn || !countEl) return;
-    countEl.textContent = chks.length;
+    const total = chks.reduce((acc, el) => acc + (parseFloat(el.getAttribute('data-monto')) || 0), 0);
+    countEl.textContent = total > 0 ? `${chks.length} · ${formatCOPQuick(total)}` : `${chks.length}`;
     if (chks.length > 0) {
         btn.classList.remove('d-none');
     } else {
