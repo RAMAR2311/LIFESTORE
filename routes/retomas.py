@@ -46,38 +46,6 @@ def cuarentena():
 
     sucursales_disponibles = Branch.query.filter_by(activa=True).order_by(Branch.id.asc()).all()
 
-    # Calcular resumen de Retomas por Local (Tabla/Tarjetas de ubicación por sede)
-    todas_retomas = Retoma.query.options(
-        joinedload(Retoma.branch),
-        joinedload(Retoma.venta).joinedload(Sale.branch),
-        joinedload(Retoma.vendedor).joinedload(User.branch),
-        joinedload(Retoma.producto_generado).joinedload(Product.branch_stocks).joinedload(BranchStock.branch)
-    ).all()
-
-    resumen_por_local = {
-        b.id: {
-            'id': b.id,
-            'nombre': b.nombre,
-            'codigo': b.codigo,
-            'cantidad': 0,
-            'en_evaluacion': 0,
-            'aprobadas': 0,
-            'valor_total': Decimal('0.00')
-        }
-        for b in sucursales_disponibles
-    }
-
-    for rt in todas_retomas:
-        loc_obj = rt.local_actual_obj
-        b_id_rt = loc_obj.id if loc_obj else rt.branch_id
-        if b_id_rt and b_id_rt in resumen_por_local:
-            resumen_por_local[b_id_rt]['cantidad'] += 1
-            if rt.estado == 'aprobado':
-                resumen_por_local[b_id_rt]['aprobadas'] += 1
-            else:
-                resumen_por_local[b_id_rt]['en_evaluacion'] += 1
-            resumen_por_local[b_id_rt]['valor_total'] += Decimal(str(rt.valor_retoma or 0))
-
     # Base query: all retomas
     base_query = Retoma.query.options(
         joinedload(Retoma.branch),
@@ -87,10 +55,7 @@ def cuarentena():
         joinedload(Retoma.producto_generado).joinedload(Product.branch_stocks).joinedload(BranchStock.branch)
     )
 
-    active_b_filter = filtro_branch_id or (int(session['active_branch_id']) if session.get('active_branch_id') else None)
-    if request.args.get('branch_id') == 'all':
-        active_b_filter = None
-
+    active_b_filter = int(session['active_branch_id']) if session.get('active_branch_id') else None
     if active_b_filter:
         base_query = base_query.filter(Retoma.branch_id == active_b_filter)
 
@@ -128,8 +93,6 @@ def cuarentena():
                            tecnicos_disponibles=tecnicos_disponibles,
                            asesores_disponibles=asesores_disponibles,
                            sucursales_disponibles=sucursales_disponibles,
-                           resumen_por_local=list(resumen_por_local.values()),
-                           active_b_filter=active_b_filter,
                            q=q)
 
 @retomas_bp.route('/crear', methods=['POST'])

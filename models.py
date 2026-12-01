@@ -796,6 +796,12 @@ class Retoma(db.Model):
             for bs in self.producto_generado.branch_stocks:
                 if (bs.cantidad or 0) > 0 and bs.branch:
                     return bs.branch
+        if self.imei1:
+            prod_imei = Product.query.filter_by(imei=self.imei1).first()
+            if prod_imei and prod_imei.branch_stocks:
+                for bs in prod_imei.branch_stocks:
+                    if (bs.cantidad or 0) > 0 and bs.branch:
+                        return bs.branch
         if self.branch:
             return self.branch
         if self.venta and self.venta.branch:
