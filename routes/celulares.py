@@ -1572,26 +1572,26 @@ def trazabilidad():
         if p_ids:
             transf_items = StockTransferItem.query.filter(StockTransferItem.product_id.in_(p_ids)).all()
             for ti in transf_items:
-                t = ti.transferencia
+                t = getattr(ti, 'transfer', None)
                 if t:
-                    origen_nom = t.origen.nombre if t.origen else 'N/A'
-                    destino_nom = t.destino.nombre if t.destino else 'N/A'
-                    solicitante = t.solicitante.nombre if t.solicitante else 'N/A'
-                    receptor = t.receptor.nombre if t.receptor else 'Pendiente'
+                    origen_nom = t.origin_branch.nombre if t.origin_branch else 'N/A'
+                    destino_nom = t.destination_branch.nombre if t.destination_branch else 'N/A'
+                    solicitante = t.usuario_despacha.nombre if t.usuario_despacha else 'N/A'
+                    receptor = t.usuario_recibe.nombre if t.usuario_recibe else 'Pendiente'
                     eventos.append({
                         'tipo': 'TRASLADO',
                         'titulo': f'Traslado entre Sedes: {origen_nom} ➔ {destino_nom}',
-                        'fecha': t.fecha_creacion,
+                        'fecha': t.created_at,
                         'icono': 'fa-solid fa-truck-arrow-right text-info',
                         'badge_color': 'bg-info text-dark',
                         'detalles': {
-                            'Transferencia': f"#{t.id} - {t.numero_guia or 'Sin guía'}",
+                            'Transferencia': f"#{t.id}",
                             'Ruta': f"{origen_nom} ➔ {destino_nom}",
-                            'Estado': t.estado.upper(),
+                            'Estado': (t.status or 'PENDIENTE').upper(),
                             'Cantidad': ti.cantidad,
                             'Enviado por': solicitante,
                             'Recibido por': receptor,
-                            'Fecha Recibido': t.fecha_recepcion.strftime('%d/%m/%Y %H:%M') if t.fecha_recepcion else 'Pendiente'
+                            'Fecha Recibido': t.resolved_at.strftime('%d/%m/%Y %H:%M') if t.resolved_at else 'Pendiente'
                         }
                     })
 
@@ -1721,13 +1721,13 @@ def trazabilidad():
                 })
 
         # 5. SOPORTE TÉCNICO / REPARACIONES (TechnicalService)
-        servicios_tec = TechnicalService.query.filter(
-            or_(
-                TechnicalService.imei == clean_imei,
-                TechnicalService.imei.like(f"%{clean_imei}%"),
-                (TechnicalService.product_id.in_(p_ids)) if p_ids else False
-            )
-        ).all()
+        st_filters = [
+            TechnicalService.imei == clean_imei,
+            TechnicalService.imei.like(f"%{clean_imei}%")
+        ]
+        if p_ids:
+            st_filters.append(TechnicalService.product_id.in_(p_ids))
+        servicios_tec = TechnicalService.query.filter(or_(*st_filters)).all()
 
         for st in servicios_tec:
             taller_nombre = st.technician.nombre if st.technician else 'Taller Externo'
@@ -1782,13 +1782,13 @@ def trazabilidad():
                 })
 
         # 6. CAMBIOS DE CELULARES (DeviceExchange)
-        cambios_salida = DeviceExchange.query.filter(
-            or_(
-                DeviceExchange.imei_salida == clean_imei,
-                DeviceExchange.imei_salida.like(f"%{clean_imei}%"),
-                (DeviceExchange.product_salida_id.in_(p_ids)) if p_ids else False
-            )
-        ).all()
+        cs_filters = [
+            DeviceExchange.imei_salida == clean_imei,
+            DeviceExchange.imei_salida.like(f"%{clean_imei}%")
+        ]
+        if p_ids:
+            cs_filters.append(DeviceExchange.product_salida_id.in_(p_ids))
+        cambios_salida = DeviceExchange.query.filter(or_(*cs_filters)).all()
 
         for cs in cambios_salida:
             partner_nom = cs.partner.nombre if cs.partner else 'Tercero / Aliado'
@@ -1810,13 +1810,13 @@ def trazabilidad():
                 }
             })
 
-        cambios_entrada = DeviceExchange.query.filter(
-            or_(
-                DeviceExchange.imei1_entrada == clean_imei,
-                DeviceExchange.imei2_entrada == clean_imei,
-                (DeviceExchange.product_entrada_id.in_(p_ids)) if p_ids else False
-            )
-        ).all()
+        ce_filters = [
+            DeviceExchange.imei1_entrada == clean_imei,
+            DeviceExchange.imei2_entrada == clean_imei
+        ]
+        if p_ids:
+            ce_filters.append(DeviceExchange.product_entrada_id.in_(p_ids))
+        cambios_entrada = DeviceExchange.query.filter(or_(*ce_filters)).all()
 
         for ce in cambios_entrada:
             partner_nom = ce.partner.nombre if ce.partner else 'Tercero / Aliado'
@@ -1839,19 +1839,34 @@ def trazabilidad():
         # 7. GARANTÍAS DE CLIENTES (Warranty)
         warranties_encontradas = []
         if p_ids:
-            warranties_encontradas.extend(Warranty.query.filter(Warranty.product_id.in_(p_ids)).all())
+            w_prods = Warranty.query.filter(
+                or_(
+                    Warranty.product_id.in_(p_ids),
+                    Warranty.replacement_product_id.in_(p_ids),
+                    Warranty.reingresado_product_id.in_(p_ids)
+                )
+            ).all()
+            warranties_encontradas.extend(w_prods)
         if ventas_procesadas:
-            w_ventas = Warranty.query.filter(Warranty.sale_id.in_(list(ventas_procesadas))).all()
+            w_ventas = Warranty.query.filter(
+                or_(
+                    Warranty.sale_id.in_(list(ventas_procesadas)),
+                    Warranty.cambio_sale_id.in_(list(ventas_procesadas))
+                )
+            ).all()
             for wv in w_ventas:
                 if wv not in warranties_encontradas:
                     warranties_encontradas.append(wv)
         
-        # Búsqueda por IMEI en campos descriptivos de Warranty
+        # Búsqueda por IMEI en campos descriptivos y manuales de Warranty
         w_directas = Warranty.query.filter(
             or_(
+                Warranty.imei_manual == clean_imei,
+                Warranty.imei_manual.ilike(f"%{clean_imei}%"),
                 Warranty.nombre_manual.ilike(f"%{clean_imei}%"),
                 Warranty.detalles_esteticos.ilike(f"%{clean_imei}%"),
-                Warranty.motivo_reportado.ilike(f"%{clean_imei}%")
+                Warranty.motivo_reportado.ilike(f"%{clean_imei}%"),
+                Warranty.admin_notes.ilike(f"%{clean_imei}%")
             )
         ).all()
         for wd in w_directas:
@@ -1862,28 +1877,50 @@ def trazabilidad():
             branch_garantia = w.branch.nombre if getattr(w, 'branch', None) else 'N/A'
             recibido_nom = w.recibido_por.nombre if w.recibido_por else (w.asesor.nombre if w.asesor else 'N/A')
             entregado_nom = w.entregado_por.nombre if w.entregado_por else 'Pendiente'
-            eventos.append({
-                'tipo': 'GARANTIA',
-                'titulo': f'Reclamo de Garantía #{w.id} ({w.resolution or "Pendiente"})',
-                'fecha': w.created_at,
-                'icono': 'fa-solid fa-shield-halved text-danger',
-                'badge_color': 'bg-danger text-white',
-                'sale_id': w.sale_id,
-                'detalles': {
-                    'Garantía ID': f"#{w.id}",
-                    'Sucursal Receptora': branch_garantia,
-                    'Motivo Reportado': w.motivo_reportado or w.reason,
-                    'Estado Resolución': w.resolution,
-                    'Estado Estético Recibido': w.estado_estetico or 'No especificado',
-                    'Detalles Físicos': w.detalles_esteticos or 'Sin detalles',
-                    'Batería al Recibir': f"{w.porcentaje_bateria}%" if w.porcentaje_bateria else 'N/A',
-                    'Recibido por': recibido_nom,
-                    'Factura Venta Asociada': f"#{w.sale_id}" if w.sale_id else 'N/A',
-                    'Entregado al Cliente por': entregado_nom,
-                    'Fecha Entrega Cliente': w.fecha_entrega.strftime('%d/%m/%Y %H:%M') if w.fecha_entrega else 'Pendiente de entrega',
-                    'Observaciones': w.admin_notes or 'Sin observaciones'
-                }
-            })
+            es_reemplazo_buscado = bool(w.replacement_product_id and w.replacement_product_id in p_ids)
+            if es_reemplazo_buscado:
+                eventos.append({
+                    'tipo': 'GARANTÍA (CAMBIO ENTREGADO)',
+                    'titulo': f'Entregado como Reemplazo en Garantía #{w.id}',
+                    'fecha': w.fecha_entrega or w.created_at,
+                    'icono': 'fa-solid fa-rotate text-primary',
+                    'badge_color': 'bg-primary text-white',
+                    'sale_id': w.cambio_sale_id or w.sale_id,
+                    'detalles': {
+                        'Garantía ID': f"#{w.id}",
+                        'Sucursal Operación': branch_garantia,
+                        'Cliente': w.cliente_nombre_display,
+                        'Equipo Defectuoso Recibido': f"{w.product.nombre if w.product else (w.nombre_manual or 'Equipo')} (IMEI: {w.imei_display or 'N/A'})",
+                        'Excedente Cobrado': f"${float(w.excedente_cobrado or 0):,.0f}".replace(',', '.'),
+                        'Entregado por': entregado_nom,
+                        'Fecha Entrega': w.fecha_entrega.strftime('%d/%m/%Y %H:%M') if w.fecha_entrega else 'N/A',
+                        'Observaciones': w.admin_notes or 'Sin observaciones'
+                    }
+                })
+            else:
+                eventos.append({
+                    'tipo': 'GARANTIA',
+                    'titulo': f'Reclamo de Garantía #{w.id} ({w.resolution or "Pendiente"})',
+                    'fecha': w.created_at,
+                    'icono': 'fa-solid fa-shield-halved text-danger',
+                    'badge_color': 'bg-danger text-white',
+                    'sale_id': w.sale_id,
+                    'detalles': {
+                        'Garantía ID': f"#{w.id}",
+                        'Sucursal Receptora': branch_garantia,
+                        'Motivo Reportado': w.motivo_reportado or w.reason,
+                        'Estado Resolución': w.resolution,
+                        'Estado Equipo Recibido': w.estado_equipo_recibido or 'PENDIENTE',
+                        'Estado Estético Recibido': w.estado_estetico or 'No especificado',
+                        'Detalles Físicos': w.detalles_esteticos or 'Sin detalles',
+                        'Batería al Recibir': f"{w.porcentaje_bateria}%" if w.porcentaje_bateria else 'N/A',
+                        'Recibido por': recibido_nom,
+                        'Factura Venta Asociada': w.factura_origen_display,
+                        'Entregado al Cliente por': entregado_nom,
+                        'Fecha Entrega Cliente': w.fecha_entrega.strftime('%d/%m/%Y %H:%M') if w.fecha_entrega else 'Pendiente de entrega',
+                        'Observaciones': w.admin_notes or 'Sin observaciones'
+                    }
+                })
 
         # Reconstruir producto_info si no existía como Product formal
         if not producto_info:
@@ -1914,7 +1951,7 @@ def trazabilidad():
                     'modelo': r0.modelo or 'N/A',
                     'color': r0.color or 'N/A',
                     'bateria': r0.bateria or 'N/A',
-                    'memoria': r0.capacidad or 'N/A',
+                    'memoria': r0.memoria or 'N/A',
                     'imei1': r0.imei1 or clean_imei,
                     'imei2': r0.imei2,
                     'proveedor': 'Retoma Cliente',
@@ -1971,7 +2008,7 @@ def trazabilidad():
         # Prioridad 4: Garantía en trámite / custodia
         garantia_activa = next((w for w in warranties_encontradas if w.resolution in ['Pendiente', 'En Revisión', 'En Proceso'] and not w.fecha_entrega), None)
         # Prioridad 5: Traslado en tránsito
-        traslado_activo = next((ti.transferencia for ti in transf_items if ti.transferencia and ti.transferencia.estado in ['PENDIENTE', 'EN_TRANSITO']), None)
+        traslado_activo = next((ti.transfer for ti in transf_items if getattr(ti, 'transfer', None) and ti.transfer.status == 'PENDIENTE'), None)
 
         if st_activo:
             taller_n = st_activo.technician.nombre if st_activo.technician else 'Taller Externo'
@@ -2017,16 +2054,16 @@ def trazabilidad():
                 'descripcion': f"Reclamo #{garantia_activa.id} por falla: {garantia_activa.motivo_reportado or garantia_activa.reason}"
             }
         elif traslado_activo:
-            orig_n = traslado_activo.origen.nombre if traslado_activo.origen else 'N/A'
-            dest_n = traslado_activo.destino.nombre if traslado_activo.destino else 'N/A'
+            orig_n = traslado_activo.origin_branch.nombre if traslado_activo.origin_branch else 'N/A'
+            dest_n = traslado_activo.destination_branch.nombre if traslado_activo.destination_branch else 'N/A'
             estado_actual = {
                 'estado': 'En Traslado entre Sedes (En Tránsito)',
                 'badge_class': 'bg-primary text-white',
                 'icono': 'fa-solid fa-truck-fast',
                 'ubicacion': f"Ruta: {orig_n} ➔ {dest_n}",
-                'custodio': f"Guía #{traslado_activo.numero_guia or traslado_activo.id} (Mensajería / Traslado)",
-                'ultimo_movimiento': traslado_activo.fecha_creacion,
-                'descripcion': f"Enviado por {traslado_activo.solicitante.nombre if traslado_activo.solicitante else 'Usuario'} hacia {dest_n}"
+                'custodio': f"Traslado #{traslado_activo.id} (Mensajería / Traslado)",
+                'ultimo_movimiento': traslado_activo.created_at,
+                'descripcion': f"Enviado por {traslado_activo.usuario_despacha.nombre if traslado_activo.usuario_despacha else 'Usuario'} hacia {dest_n}"
             }
         elif any(p.total_stock > 0 for p in productos):
             stocks_pos = BranchStock.query.filter(BranchStock.product_id.in_(p_ids), BranchStock.cantidad > 0).all() if p_ids else []
@@ -2079,8 +2116,16 @@ def trazabilidad():
                 'descripcion': 'El equipo no registra stock activo actualmente.'
             }
 
-        # Ordenar eventos cronológicamente (de más antiguo a más reciente)
-        eventos.sort(key=lambda x: x['fecha'] if x['fecha'] else datetime.min)
+        # Ordenar eventos cronológicamente (de más antiguo a más reciente, normalizando tzinfo)
+        def _sort_key_fecha(ev):
+            f = ev.get('fecha')
+            if not f:
+                return datetime.min
+            if getattr(f, 'tzinfo', None) is not None:
+                return f.replace(tzinfo=None)
+            return f
+
+        eventos.sort(key=_sort_key_fecha)
 
     return render_template('celulares/trazabilidad.html',
                            imei=clean_imei,

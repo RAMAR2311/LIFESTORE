@@ -1,6 +1,6 @@
 from flask import Blueprint, request, jsonify, flash, redirect, render_template, abort, url_for, send_file, session, current_app
 from flask_login import login_required, current_user
-from models import db, Product, ProductVariant, Sale, SaleDetail, SalePayment, SaleClient, Expense, Retoma, obtener_hora_bogota, PriceApproval, Asesor, Provider, Branch, BranchStock, CashShift
+from models import db, Product, ProductVariant, Sale, SaleDetail, SalePayment, SaleClient, Expense, Retoma, obtener_hora_bogota, PriceApproval, Asesor, Provider, Branch, BranchStock, CashShift, SupportServiceCatalog, TechnicalService
 from decorators import admin_required
 from decimal import Decimal
 from datetime import datetime, timedelta
@@ -103,11 +103,12 @@ def procesar_venta():
         aprobaciones_remotas_autorizadas = {}
         for item in items:
             es_manual = item.get('es_manual', False)
+            es_servicio = bool(item.get('es_servicio', False))
             es_obsequio_chk = item.get('es_obsequio', False)
             precio_venta_final = Decimal(str(item.get('precio_final', '0.00')))
             variant_id = item.get('variant_id')
 
-            if es_manual:
+            if es_manual or es_servicio:
                 tipo_item = 'general'
             else:
                 prod_id = item.get('product_id')
@@ -254,6 +255,7 @@ def procesar_venta():
             cantidad_vendida = int(item.get('cantidad', 0))
             precio_venta_final = Decimal(str(item.get('precio_final', '0.00')))
             es_manual = item.get('es_manual', False)
+            es_servicio = bool(item.get('es_servicio', False))
             es_obsequio = bool(item.get('es_obsequio', False)) or (precio_venta_final == Decimal('0.00'))
 
             if es_obsequio:
@@ -263,7 +265,44 @@ def procesar_venta():
             if cantidad_vendida <= 0:
                 raise ValueError("La cantidad vendida debe ser mayor a 0.")
 
-            if es_manual:
+            if es_servicio:
+                nombre_servicio = (item.get('nombre_manual') or item.get('nombre') or 'Servicio Técnico').strip()
+                costo_srv = Decimal(str(item.get('costo_unitario', item.get('precio_costo', '0.00')) or '0.00'))
+                svc_cat_id = item.get('service_catalog_id')
+                tech_svc_id = item.get('technical_service_id')
+
+                if es_obsequio:
+                    costo_total_obsequios += (costo_srv * Decimal(str(cantidad_vendida)))
+
+                detalle = SaleDetail(
+                    sale_id=nueva_venta.id,
+                    product_id=None,
+                    variant_id=None,
+                    cantidad_vendida=cantidad_vendida,
+                    precio_venta_final=precio_venta_final,
+                    nombre_manual=nombre_servicio,
+                    precio_costo_manual=costo_srv,
+                    es_obsequio=es_obsequio,
+                    costo_unitario=costo_srv,
+                    es_servicio=True,
+                    service_catalog_id=int(svc_cat_id) if svc_cat_id else None,
+                    technical_service_id=int(tech_svc_id) if tech_svc_id else None
+                )
+                db.session.add(detalle)
+                monto_total += (precio_venta_final * cantidad_vendida)
+
+                if tech_svc_id:
+                    tech_ord = TechnicalService.query.get(int(tech_svc_id))
+                    if tech_ord:
+                        tech_ord.sale_id = nueva_venta.id
+                        tech_ord.precio_cliente = precio_venta_final
+                        tech_ord.costo_reparacion = costo_srv
+                        if tech_ord.estado != 'ENTREGADO':
+                            tech_ord.estado = 'ENTREGADO'
+                            tech_ord.fecha_salida = fecha_venta_obj
+                            tech_ord.resolved_by_id = current_user.id
+
+            elif es_manual:
                 # Producto manual (prestado) — no descuenta stock
                 nombre_manual = item.get('nombre_manual', 'Producto Externo')
                 precio_costo_manual = Decimal(str(item.get('precio_costo', '0.00')))
@@ -624,12 +663,12 @@ def procesar_venta():
             db.session.add(retoma_registro)
 
         cliente_data = data.get('cliente')
-        if cliente_data and isinstance(cliente_data, dict):
+        if cliente_data and isinstance(cliente_data, dict) and (cliente_data.get('nombre') or '').strip():
             cliente = SaleClient(
                 sale_id=nueva_venta.id,
-                nombre=cliente_data.get('nombre', 'Desconocido').strip(),
-                documento=cliente_data.get('documento', '0').strip(),
-                telefono=cliente_data.get('telefono', '').strip(),
+                nombre=(cliente_data.get('nombre') or 'Cliente Mostrador').strip(),
+                documento=(cliente_data.get('documento') or 'N/A').strip() or 'N/A',
+                telefono=(cliente_data.get('telefono') or 'N/A').strip() or 'N/A',
                 email=cliente_data.get('email', '').strip() if cliente_data.get('email') else None,
                 direccion=cliente_data.get('direccion', '').strip() if cliente_data.get('direccion') else None
             )
@@ -1667,6 +1706,29 @@ def caja_visual():
     combos_obsequio = GiftCombo.query.filter_by(activo=True).all()
     from models import ReferenceImage
     ref_images_map = {r.modelo_celular: r.imagen for r in ReferenceImage.query.all()}
+    servicios_catalogo = SupportServiceCatalog.query.filter_by(activo=True).order_by(SupportServiceCatalog.nombre.asc()).all()
+
+    prefill_support_order = None
+    support_id = request.args.get('support_id', type=int)
+    if support_id:
+        ts_ord = TechnicalService.query.get(support_id)
+        if ts_ord and not ts_ord.sale_id:
+            equipo_desc = f"{ts_ord.marca or ''} {ts_ord.modelo or ''}".strip()
+            nombre_srv = f"Servicio Técnico: {ts_ord.tipo_arreglo}"
+            if equipo_desc:
+                nombre_srv += f" - {equipo_desc}"
+            if ts_ord.imei:
+                nombre_srv += f" (IMEI: {ts_ord.imei})"
+            prefill_support_order = {
+                'technical_service_id': ts_ord.id,
+                'service_catalog_id': ts_ord.service_catalog_id,
+                'nombre': nombre_srv,
+                'precio_final': float(ts_ord.precio_cliente or 0),
+                'costo_unitario': float(ts_ord.costo_reparacion or 0),
+                'cliente_nombre': ts_ord.cliente_nombre or (ts_ord.garantia.cliente_nombre_display if ts_ord.garantia else ''),
+                'cliente_documento': ts_ord.cliente_documento or (ts_ord.garantia.cliente_documento_display if ts_ord.garantia else ''),
+                'cliente_telefono': ts_ord.cliente_telefono or (ts_ord.garantia.cliente_telefono_display if ts_ord.garantia else '')
+            }
     
     return render_template(
         'sales/caja_visual.html', 
@@ -1675,6 +1737,8 @@ def caja_visual():
         asesores=asesores, 
         providers=providers, 
         combos_obsequio=combos_obsequio,
+        servicios_catalogo=servicios_catalogo,
+        prefill_support_order=prefill_support_order,
         hoy=hoy_bogota.strftime('%Y-%m-%d'),
         turno_activo=turno_activo,
         sucursal_actual=sucursal_obj

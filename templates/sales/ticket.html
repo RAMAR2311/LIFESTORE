@@ -328,7 +328,7 @@
                         </div>
                         {% elif detalle.nombre_manual %}
                         {% set manual_clean = detalle.nombre_manual|replace('Externo ', '')|replace('Acc. Externo ', '') %}
-                        {{ manual_clean[:50] }}{% if manual_clean|length > 50 %}...{% endif %}
+                        {% if detalle.es_servicio %}[SERVICIO] {% endif %}{{ manual_clean[:50] }}{% if manual_clean|length > 50 %}...{% endif %}
                         {% if prov_inv and prov_inv.numero_factura and 'IMEI' in prov_inv.numero_factura %}
                         <div style="font-size: 0.7rem; color: #444; margin-top: 3px; line-height: 1.2;">
                             <div>{{ prov_inv.numero_factura }}</div>

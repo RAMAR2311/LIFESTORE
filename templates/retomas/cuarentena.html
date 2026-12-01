@@ -2,8 +2,10 @@
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-    <h2 class="fw-bold text-brand-black m-0"><i class="fa-solid fa-recycle text-brand-pink me-2"></i> Registro de Retomas</h2>
-    <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNuevaRetoma">
+    <h2 class="fw-bold text-brand-black m-0"><i class="fa-solid fa-recycle text-brand-pink me-2"></i> Registro de
+        Retomas</h2>
+    <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal"
+        data-bs-target="#modalNuevaRetoma">
         <i class="fa-solid fa-plus me-1"></i> Registrar Retoma Directa
     </button>
 </div>
@@ -11,47 +13,56 @@
 <!-- Barra de Búsqueda -->
 <form method="GET" action="{{ url_for('retomas_bp.cuarentena') }}" id="filtroForm" class="mb-3">
     <div class="input-group shadow-sm" style="max-width: 440px;">
-        <span class="input-group-text bg-white border-end-0"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
+        <span class="input-group-text bg-white border-end-0"><i
+                class="fa-solid fa-magnifying-glass text-muted"></i></span>
         <input type="text" id="searchInput" name="q" class="form-control border-start-0 ps-0 buscador-predictivo"
-               placeholder="Buscar por IMEI, Marca, Modelo..."
-               value="{{ q }}">
+            placeholder="Buscar por IMEI, Marca, Modelo..." value="{{ q }}">
         {% if q %}
-        <a href="{{ url_for('retomas_bp.cuarentena') }}" class="btn btn-outline-secondary" title="Limpiar búsqueda"><i class="fa-solid fa-xmark"></i></a>
+        <a href="{{ url_for('retomas_bp.cuarentena') }}" class="btn btn-outline-secondary" title="Limpiar búsqueda"><i
+                class="fa-solid fa-xmark"></i></a>
         {% endif %}
     </div>
 </form>
 
 <div class="card card-custom p-0 shadow-sm border-0 w-100 mb-4">
     <!-- Barra Flotante de Acciones en Lote para Retomas -->
-    <div id="barraAccionesLoteRetomas" class="card-header bg-dark text-white d-flex align-items-center justify-content-between py-2 px-3 border-0 shadow-sm d-none" style="position: sticky; top: 70px; z-index: 1020;">
+    <div id="barraAccionesLoteRetomas"
+        class="card-header bg-dark text-white d-flex align-items-center justify-content-between py-2 px-3 border-0 shadow-sm d-none"
+        style="position: sticky; top: 70px; z-index: 1020;">
         <div class="d-flex align-items-center gap-2">
             <span class="badge bg-primary rounded-pill px-3 py-1 fs-6">
                 <span id="cantSeleccionadosRetomas">0</span> seleccionados
             </span>
-            <span class="small text-muted d-none d-md-inline">Acciones disponibles para las retomas seleccionadas:</span>
+            <span class="small text-muted d-none d-md-inline">Acciones disponibles para las retomas
+                seleccionadas:</span>
         </div>
         <div class="d-flex align-items-center gap-2">
             <!-- Botón Mandar a Soporte Técnico en Lote -->
-            <button type="button" class="btn btn-sm btn-outline-warning text-white rounded-pill px-3 fw-bold shadow-sm" onclick="abrirModalSoporteLoteRetomas()">
+            <button type="button" class="btn btn-sm btn-outline-warning text-white rounded-pill px-3 fw-bold shadow-sm"
+                onclick="abrirModalSoporteLoteRetomas()">
                 <i class="fa-solid fa-screwdriver-wrench me-1 text-warning"></i> Enviar a Soporte
             </button>
             <!-- Botón Eliminar en Lote (Token Secreto) -->
-            <button type="button" class="btn btn-sm btn-danger rounded-pill px-3 fw-bold shadow-sm" onclick="abrirModalEliminarLoteRetomas()">
+            <button type="button" class="btn btn-sm btn-danger rounded-pill px-3 fw-bold shadow-sm"
+                onclick="abrirModalEliminarLoteRetomas()">
                 <i class="fa-solid fa-trash-can me-1"></i> Eliminar Seleccionados
             </button>
             <!-- Deseleccionar -->
-            <button type="button" class="btn btn-sm btn-outline-secondary text-white rounded-pill px-2" onclick="deseleccionarTodosRetomas()" title="Deseleccionar todo">
+            <button type="button" class="btn btn-sm btn-outline-secondary text-white rounded-pill px-2"
+                onclick="deseleccionarTodosRetomas()" title="Deseleccionar todo">
                 <i class="fa-solid fa-xmark"></i>
             </button>
         </div>
     </div>
 
     <div class="table-responsive w-100" style="overflow-x: auto;">
-        <table class="table table-hover table-sm mb-0 align-middle text-center w-100" style="font-size: 0.85rem; min-width: 1350px;">
+        <table class="table table-hover table-sm mb-0 align-middle text-center w-100"
+            style="font-size: 0.85rem; min-width: 1350px;">
             <thead class="bg-dark text-white text-nowrap" style="font-size: 0.8rem;">
                 <tr>
                     <th class="ps-3 py-2 text-center" style="width: 40px;">
-                        <input type="checkbox" id="checkAllRetomas" class="form-check-input cursor-pointer" onchange="toggleSelectAllRetomas(this)" title="Seleccionar todas las retomas">
+                        <input type="checkbox" id="checkAllRetomas" class="form-check-input cursor-pointer"
+                            onchange="toggleSelectAllRetomas(this)" title="Seleccionar todas las retomas">
                     </th>
                     <th class="py-2 text-start fw-bold">MARCA</th>
                     <th class="py-2 text-start fw-bold">REFERENCIA</th>
@@ -73,27 +84,29 @@
                 {% for r in retomas %}
                 <tr>
                     <td class="ps-3 text-center">
-                        <input type="checkbox" class="form-check-input check-retoma cursor-pointer"
-                               value="{{ r.id }}"
-                               data-nombre="{{ r.marca or '' }} {{ r.modelo or '' }}"
-                               data-imei="{{ r.imei1 or '' }}"
-                               onchange="actualizarSeleccionadosRetomas()">
+                        <input type="checkbox" class="form-check-input check-retoma cursor-pointer" value="{{ r.id }}"
+                            data-nombre="{{ r.marca or '' }} {{ r.modelo or '' }}" data-imei="{{ r.imei1 or '' }}"
+                            onchange="actualizarSeleccionadosRetomas()">
                     </td>
                     <td class="fw-bold text-dark text-start">{{ r.marca or '-' }}</td>
                     <td class="fw-semibold text-start">
                         {{ r.modelo or '-' }}
                         {% if r.soporte_activo or r.estado == 'en_soporte' %}
-                        <span class="badge bg-danger text-white rounded-pill px-2 ms-1" style="font-size: 0.65rem;" title="El equipo está actualmente en soporte técnico">
+                        <span class="badge bg-danger text-white rounded-pill px-2 ms-1" style="font-size: 0.65rem;"
+                            title="El equipo está actualmente en soporte técnico">
                             <i class="fa-solid fa-screwdriver-wrench me-1"></i> En Taller
                         </span>
                         {% endif %}
                         {% if r.arreglos and r.arreglos > 0 %}
-                        <span class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-50 rounded-pill px-2 ms-1" style="font-size: 0.65rem;" title="Arreglos técnicos cargados: ${{ r.arreglos|cop }}">
+                        <span
+                            class="badge bg-warning bg-opacity-10 text-dark border border-warning border-opacity-50 rounded-pill px-2 ms-1"
+                            style="font-size: 0.65rem;" title="Arreglos técnicos cargados: ${{ r.arreglos|cop }}">
                             <i class="fa-solid fa-wrench me-1 text-warning"></i> +${{ r.arreglos|cop }}
                         </span>
                         {% endif %}
                         {% if r.es_reingreso %}
-                        <span class="badge bg-info text-dark rounded-pill px-2 ms-1" style="font-size: 0.65rem;" title="Este IMEI perteneció a un equipo vendido previamente en la tienda">
+                        <span class="badge bg-info text-dark rounded-pill px-2 ms-1" style="font-size: 0.65rem;"
+                            title="Este IMEI perteneció a un equipo vendido previamente en la tienda">
                             <i class="fa-solid fa-rotate-left"></i> Reingreso
                         </span>
                         {% endif %}
@@ -101,7 +114,8 @@
                     <td>{{ r.memoria or '-' }}</td>
                     <td>{{ r.bateria or '-' }}</td>
                     <td>
-                        <span class="badge rounded-pill px-2.5 py-1 fw-bold" style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; font-size: 0.74rem;">
+                        <span class="badge rounded-pill px-2.5 py-1 fw-bold"
+                            style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; font-size: 0.74rem;">
                             <i class="fa-solid fa-location-dot me-1"></i>{{ r.local_actual_nombre }}
                         </span>
                     </td>
@@ -109,12 +123,15 @@
                     <td class="text-muted">{{ r.imei1 or '-' }}</td>
                     <td class="text-muted">{{ r.imei2 or '-' }}</td>
                     <td class="text-start" style="max-width: 180px;">
-                        <div class="fw-semibold text-dark text-truncate" title="{{ r.proveedor or 'Cliente' }}">{{ r.proveedor or 'Cliente' }}</div>
+                        <div class="fw-semibold text-dark text-truncate" title="{{ r.proveedor or 'Cliente' }}">{{
+                            r.proveedor or 'Cliente' }}</div>
                         {% set lista_asr = r.asesores_recepcion_obj %}
                         {% if lista_asr %}
-                        <div class="d-flex flex-wrap gap-1 mt-1" style="font-size: 0.70rem;" title="Asesores beneficiarios en recepción">
+                        <div class="d-flex flex-wrap gap-1 mt-1" style="font-size: 0.70rem;"
+                            title="Asesores beneficiarios en recepción">
                             {% for asr in lista_asr %}
-                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-1.5 py-0">
+                            <span
+                                class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-1.5 py-0">
                                 <i class="fa-solid fa-user-tie me-1"></i>{{ asr.nombre }}
                             </span>
                             {% endfor %}
@@ -124,105 +141,93 @@
                     <td>{{ r.fecha_registro.strftime('%d/%m/%Y') }}</td>
                     <td class="text-success fw-bold">${{ r.valor_retoma|cop }}</td>
                     <td class="text-center">
-                        <button type="button" 
-                                class="btn btn-sm {% if r.ok_contabilidad %}btn-success text-white fw-bold{% else %}btn-outline-secondary text-muted{% endif %} rounded-pill px-2 py-1 shadow-sm"
-                                data-id="{{ r.id }}"
-                                onclick="toggleOkContabilidad(this.dataset.id, this)"
-                                title="Haz clic para cambiar estado de OK Contabilidad">
+                        <button type="button"
+                            class="btn btn-sm {% if r.ok_contabilidad %}btn-success text-white fw-bold{% else %}btn-outline-secondary text-muted{% endif %} rounded-pill px-2 py-1 shadow-sm"
+                            data-id="{{ r.id }}" onclick="toggleOkContabilidad(this.dataset.id, this)"
+                            title="Haz clic para cambiar estado de OK Contabilidad">
                             {% if r.ok_contabilidad %}
-                                <i class="fa-solid fa-circle-check me-1"></i> OK
+                            <i class="fa-solid fa-circle-check me-1"></i> OK
                             {% else %}
-                                <i class="fa-regular fa-circle me-1"></i> Pendiente
+                            <i class="fa-regular fa-circle me-1"></i> Pendiente
                             {% endif %}
                         </button>
                     </td>
                     <td class="text-center">
-                        <button type="button" 
-                                class="btn btn-sm {% if r.ok_venta %}btn-success text-white fw-bold{% else %}btn-outline-secondary text-muted{% endif %} rounded-pill px-2 py-1 shadow-sm"
-                                data-id="{{ r.id }}"
-                                onclick="toggleOkVenta(this.dataset.id, this)"
-                                title="Haz clic para cambiar estado de OK Venta">
+                        <button type="button"
+                            class="btn btn-sm {% if r.ok_venta %}btn-success text-white fw-bold{% else %}btn-outline-secondary text-muted{% endif %} rounded-pill px-2 py-1 shadow-sm"
+                            data-id="{{ r.id }}" onclick="toggleOkVenta(this.dataset.id, this)"
+                            title="Haz clic para cambiar estado de OK Venta">
                             {% if r.ok_venta %}
-                                <i class="fa-solid fa-circle-check me-1"></i> OK
+                            <i class="fa-solid fa-circle-check me-1"></i> OK
                             {% else %}
-                                <i class="fa-regular fa-circle me-1"></i> Pendiente
+                            <i class="fa-regular fa-circle me-1"></i> Pendiente
                             {% endif %}
                         </button>
                     </td>
                     <td class="pe-3 text-center">
-                        <div class="d-inline-flex align-items-center justify-content-center gap-1 bg-light p-1 rounded-3 border">
+                        <div
+                            class="d-inline-flex align-items-center justify-content-center gap-1 bg-light p-1 rounded-3 border">
                             {% if r.estado == 'aprobado' %}
-                                <span class="badge bg-success rounded-pill px-2 py-1" title="Aprobado y enviado a Inventario">
-                                    <i class="fa-solid fa-check me-1"></i> Inventario
-                                </span>
+                            <span class="badge bg-success rounded-pill px-2 py-1"
+                                title="Aprobado y enviado a Inventario">
+                                <i class="fa-solid fa-check me-1"></i> Inventario
+                            </span>
                             {% elif r.estado == 'en_soporte' or r.soporte_activo %}
-                                <span class="badge bg-warning text-dark rounded-pill px-2 py-1" title="El equipo está actualmente en soporte técnico">
-                                    <i class="fa-solid fa-screwdriver-wrench me-1"></i> En Taller
-                                </span>
+                            <span class="badge bg-warning text-dark rounded-pill px-2 py-1"
+                                title="El equipo está actualmente en soporte técnico">
+                                <i class="fa-solid fa-screwdriver-wrench me-1"></i> En Taller
+                            </span>
                             {% else %}
-                                <button type="button"
-                                        class="btn btn-sm btn-primary py-1 px-2 fw-bold text-nowrap rounded-2"
-                                        data-bs-toggle="modal"
-                                        data-bs-target="#modalAprobar{{ r.id }}"
-                                        title="Pasar al Inventario">
-                                    <i class="fa-solid fa-boxes-packing me-1"></i> Aprobar
-                                </button>
+                            <button type="button" class="btn btn-sm btn-primary py-1 px-2 fw-bold text-nowrap rounded-2"
+                                data-bs-toggle="modal" data-bs-target="#modalAprobar{{ r.id }}"
+                                title="Pasar al Inventario">
+                                <i class="fa-solid fa-boxes-packing me-1"></i> Aprobar
+                            </button>
                             {% endif %}
 
                             {% if r.estado != 'aprobado' and r.estado != 'en_soporte' and not r.soporte_activo %}
-                            <button type="button"
-                                    class="btn btn-sm btn-outline-warning text-dark py-1 px-2 rounded-2"
-                                    data-id="{{ r.id }}"
-                                    onclick="enviarRetomaIndividualASoporte(this.dataset.id)"
-                                    title="Enviar este equipo a Soporte Técnico">
+                            <button type="button" class="btn btn-sm btn-outline-warning text-dark py-1 px-2 rounded-2"
+                                data-id="{{ r.id }}" onclick="enviarRetomaIndividualASoporte(this.dataset.id)"
+                                title="Enviar este equipo a Soporte Técnico">
                                 <i class="fa-solid fa-screwdriver-wrench"></i>
                             </button>
                             {% endif %}
 
-                            <button type="button"
-                                    class="btn btn-sm btn-outline-warning text-dark py-1 px-2 rounded-2"
-                                    data-bs-toggle="modal"
-                                    data-bs-target="#modalEditarRetoma{{ r.id }}"
-                                    title="Editar Datos de Retoma">
+                            <button type="button" class="btn btn-sm btn-outline-warning text-dark py-1 px-2 rounded-2"
+                                data-bs-toggle="modal" data-bs-target="#modalEditarRetoma{{ r.id }}"
+                                title="Editar Datos de Retoma">
                                 <i class="fa-solid fa-pen-to-square"></i>
                             </button>
 
                             {% if r.observaciones %}
-                            <button type="button"
-                                    class="btn btn-sm btn-outline-secondary py-1 px-2 rounded-2"
-                                    data-bs-toggle="modal"
-                                    data-bs-target="#modalObs{{ r.id }}"
-                                    title="Ver Observación">
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-1 px-2 rounded-2"
+                                data-bs-toggle="modal" data-bs-target="#modalObs{{ r.id }}" title="Ver Observación">
                                 <i class="fa-solid fa-eye"></i>
                             </button>
                             {% endif %}
 
                             {% if r.sale_id %}
-                            <a href="{{ url_for('sales_bp.imprimir_ticket', sale_id=r.sale_id) }}"
-                               target="_blank"
-                               class="btn btn-sm btn-outline-info text-dark py-1 px-2 rounded-2"
-                               title="Ver Factura de Venta (#{{ r.sale_id }})">
+                            <a href="{{ url_for('sales_bp.imprimir_ticket', sale_id=r.sale_id) }}" target="_blank"
+                                class="btn btn-sm btn-outline-info text-dark py-1 px-2 rounded-2"
+                                title="Ver Factura de Venta (#{{ r.sale_id }})">
                                 <i class="fa-solid fa-file-invoice-dollar"></i>
                             </a>
                             {% endif %}
 
                             {% if r.producto_generado and r.producto_generado.detalles_venta %}
                             <a href="{{ url_for('sales_bp.imprimir_ticket', sale_id=r.producto_generado.detalles_venta[0].sale_id) }}"
-                               target="_blank"
-                               class="btn btn-sm btn-outline-success py-1 px-2 rounded-2"
-                               title="Ver Factura del Equipo (#{{ r.producto_generado.detalles_venta[0].sale_id }})">
+                                target="_blank" class="btn btn-sm btn-outline-success py-1 px-2 rounded-2"
+                                title="Ver Factura del Equipo (#{{ r.producto_generado.detalles_venta[0].sale_id }})">
                                 <i class="fa-solid fa-receipt"></i>
                             </a>
                             {% endif %}
 
-                            <form action="{{ url_for('retomas_bp.eliminar_retoma', id=r.id) }}"
-                                  method="POST"
-                                  class="d-inline m-0"
-                                  onsubmit="return confirm('¿Estás seguro de eliminar esta retoma de forma permanente?');">
-                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
-                                <button type="submit"
-                                        class="btn btn-sm btn-outline-danger py-1 px-2 rounded-2"
-                                        title="Eliminar Retoma">
+                            <form action="{{ url_for('retomas_bp.eliminar_retoma', id=r.id) }}" method="POST"
+                                class="d-inline m-0"
+                                onsubmit="return confirm('¿Estás seguro de eliminar esta retoma de forma permanente?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger py-1 px-2 rounded-2"
+                                    title="Eliminar Retoma">
                                     <i class="fa-solid fa-trash-can"></i>
                                 </button>
                             </form>
@@ -245,7 +250,8 @@
 <!-- Modales de cada retoma fuera de la tabla para compatibilidad total en PWA / móvil -->
 {% for r in retomas %}
 <!-- Modal Editar Retoma -->
-<div class="modal fade text-start text-wrap" id="modalEditarRetoma{{ r.id }}" tabindex="-1" aria-hidden="true" style="white-space: normal;">
+<div class="modal fade text-start text-wrap" id="modalEditarRetoma{{ r.id }}" tabindex="-1" aria-hidden="true"
+    style="white-space: normal;">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg">
             <div class="modal-header bg-warning text-dark border-0">
@@ -253,36 +259,43 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form action="{{ url_for('retomas_bp.editar_retoma', id=r.id) }}" method="POST">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                 <div class="modal-body p-4">
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label fw-bold">Marca</label>
-                            <input type="text" name="marca" class="form-control bg-light" value="{{ r.marca or '' }}" placeholder="Ej: Apple, Samsung">
+                            <input type="text" name="marca" class="form-control bg-light" value="{{ r.marca or '' }}"
+                                placeholder="Ej: Apple, Samsung">
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label fw-bold">Modelo / Referencia <span class="text-danger">*</span></label>
-                            <input type="text" name="modelo" class="form-control bg-light" value="{{ r.modelo }}" required>
+                            <label class="form-label fw-bold">Modelo / Referencia <span
+                                    class="text-danger">*</span></label>
+                            <input type="text" name="modelo" class="form-control bg-light" value="{{ r.modelo }}"
+                                required>
                         </div>
                     </div>
                     <div class="row g-3 mb-3">
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Capacidad</label>
-                            <input type="text" name="memoria" class="form-control bg-light" value="{{ r.memoria or '' }}" placeholder="Ej: 128GB">
+                            <input type="text" name="memoria" class="form-control bg-light"
+                                value="{{ r.memoria or '' }}" placeholder="Ej: 128GB">
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Color</label>
-                            <input type="text" name="color" class="form-control bg-light" value="{{ r.color or '' }}" placeholder="Ej: Negro">
+                            <input type="text" name="color" class="form-control bg-light" value="{{ r.color or '' }}"
+                                placeholder="Ej: Negro">
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Batería (%)</label>
-                            <input type="text" name="bateria" class="form-control bg-light" value="{{ r.bateria or '' }}" placeholder="Ej: 85%">
+                            <input type="text" name="bateria" class="form-control bg-light"
+                                value="{{ r.bateria or '' }}" placeholder="Ej: 85%">
                         </div>
                     </div>
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label fw-bold">IMEI 1 <span class="text-danger">*</span></label>
-                            <input type="text" name="imei1" class="form-control bg-light" value="{{ r.imei1 }}" required>
+                            <input type="text" name="imei1" class="form-control bg-light" value="{{ r.imei1 }}"
+                                required>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label fw-bold">IMEI 2 (Opcional)</label>
@@ -291,16 +304,20 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-bold">Valor de Retoma ($)</label>
-                        <input type="number" name="valor_retoma" class="form-control bg-light fw-bold text-success" value="{{ r.valor_retoma|int }}" required>
+                        <input type="number" name="valor_retoma" class="form-control bg-light fw-bold text-success"
+                            value="{{ r.valor_retoma|int }}" required>
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-bold">Observaciones / Estado del Equipo</label>
-                        <textarea name="observaciones" class="form-control bg-light" rows="2">{{ r.observaciones or '' }}</textarea>
+                        <textarea name="observaciones" class="form-control bg-light"
+                            rows="2">{{ r.observaciones or '' }}</textarea>
                     </div>
                 </div>
                 <div class="modal-footer bg-light border-0">
-                    <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-warning rounded-pill px-4 fw-bold shadow-sm">Guardar Cambios</button>
+                    <button type="button" class="btn btn-secondary rounded-pill px-4"
+                        data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-warning rounded-pill px-4 fw-bold shadow-sm">Guardar
+                        Cambios</button>
                 </div>
             </form>
         </div>
@@ -309,74 +326,101 @@
 
 {% if r.estado != 'aprobado' %}
 <!-- Modal Aprobar/Pasar al Inventario -->
-<div class="modal fade text-start text-wrap" id="modalAprobar{{ r.id }}" tabindex="-1" aria-hidden="true" style="white-space: normal;">
+<div class="modal fade text-start text-wrap" id="modalAprobar{{ r.id }}" tabindex="-1" aria-hidden="true"
+    style="white-space: normal;">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg">
             <div class="modal-header bg-primary text-white border-0">
-                <h5 class="modal-title fw-bold"><i class="fa-solid fa-boxes-packing me-2"></i> Ingresar al Inventario</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <h5 class="modal-title fw-bold"><i class="fa-solid fa-boxes-packing me-2"></i> Ingresar al Inventario
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                    aria-label="Close"></button>
             </div>
             <form action="{{ url_for('retomas_bp.aprobar_retoma', id=r.id) }}" method="POST">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
                 <div class="modal-body p-4">
                     <div class="alert alert-info border-0 small py-2 mb-4">
-                        Al confirmar, este equipo se convertirá en un producto disponible para la venta en el módulo de celulares.
+                        Al confirmar, este equipo se convertirá en un producto disponible para la venta en el módulo de
+                        celulares.
                     </div>
                     <div class="row g-3 mb-3">
                         <div class="col-md-7">
-                            <label class="form-label fw-bold">Nombre Definitivo (Visible en Venta) <span class="text-danger">*</span></label>
+                            <label class="form-label fw-bold">Nombre Definitivo (Visible en Venta) <span
+                                    class="text-danger">*</span></label>
                             {% set clean_m = (r.marca or '').strip() %}
                             {% set clean_mod = (r.modelo or '').strip() %}
-                            {% set default_name = clean_mod if (clean_m and clean_m.lower() in clean_mod.lower()) else ((clean_m + ' ' + clean_mod).strip() if clean_m else clean_mod) %}
-                            <input type="text" name="nombre_definitivo" class="form-control bg-light" value="{{ default_name }}" required>
+                            {% set default_name = clean_mod if (clean_m and clean_m.lower() in clean_mod.lower()) else
+                            ((clean_m + ' ' + clean_mod).strip() if clean_m else clean_mod) %}
+                            <input type="text" name="nombre_definitivo" class="form-control bg-light"
+                                value="{{ default_name }}" required>
                         </div>
                         <div class="col-md-5">
-                            <label class="form-label fw-bold">Inventario / Ubicación <span class="text-danger">*</span></label>
-                            <input type="text" name="inventario" class="form-control bg-light" value="PRINCIPAL" placeholder="Ej: PRINCIPAL, VITRINA, BODEGA" required>
+                            <label class="form-label fw-bold">Inventario / Ubicación <span
+                                    class="text-danger">*</span></label>
+                            <input type="text" name="inventario" class="form-control bg-light" value="PRINCIPAL"
+                                placeholder="Ej: PRINCIPAL, VITRINA, BODEGA" required>
                         </div>
                     </div>
                     {% if r.arreglos and r.arreglos > 0 %}
-                    <div class="alert alert-warning py-2 px-3 mb-3 d-flex align-items-center gap-2 small rounded-3 border-0 bg-warning bg-opacity-10 text-dark">
+                    <div
+                        class="alert alert-warning py-2 px-3 mb-3 d-flex align-items-center gap-2 small rounded-3 border-0 bg-warning bg-opacity-10 text-dark">
                         <i class="fa-solid fa-screwdriver-wrench text-warning fs-5"></i>
                         <div>
                             <strong>Costo de Soporte Técnico Cargado:</strong>
-                            Se importaron automáticamente <strong>${{ r.arreglos|cop }}</strong> del taller a este campo de arreglos.
+                            Se importaron automáticamente <strong>${{ r.arreglos|cop }}</strong> del taller a este campo
+                            de arreglos.
                         </div>
                     </div>
                     {% endif %}
-                    <div id="retoma_error_{{ r.id }}" class="alert alert-danger d-none py-2 px-3 small mb-3 rounded-3" role="alert"></div>
+                    <div id="retoma_error_{{ r.id }}" class="alert alert-danger d-none py-2 px-3 small mb-3 rounded-3"
+                        role="alert"></div>
                     <div class="row g-3 mb-3">
                         <div class="col-md-4">
-                            <label class="form-label fw-bold text-truncate" title="Costo de Retoma">Costo de Retoma</label>
+                            <label class="form-label fw-bold text-truncate" title="Costo de Retoma">Costo de
+                                Retoma</label>
                             <input type="text" class="form-control bg-light" value="${{ r.valor_retoma|cop }}" readonly>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Arreglos / Soporte</label>
-                            <input type="text" id="retoma_arreglos_{{ r.id }}" name="arreglos" class="form-control bg-light format-price" value="{{ r.arreglos|int if r.arreglos else 0 }}" data-id="{{ r.id }}" data-valor-base="{{ r.valor_retoma|int }}" oninput="updateTotalCosto(this.dataset.id, this.dataset.valorBase)">
+                            <input type="text" id="retoma_arreglos_{{ r.id }}" name="arreglos"
+                                class="form-control bg-light format-price"
+                                value="{{ r.arreglos|int if r.arreglos else 0 }}" data-id="{{ r.id }}"
+                                data-valor-base="{{ r.valor_retoma|int }}"
+                                oninput="updateTotalCosto(this.dataset.id, this.dataset.valorBase)">
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-bold text-truncate" title="Costo Total">Costo Total</label>
-                            <input type="text" id="retoma_costo_total_{{ r.id }}" class="form-control bg-light fw-bold text-success" value="${{ ((r.valor_retoma or 0) + (r.arreglos or 0))|cop }}" readonly>
+                            <input type="text" id="retoma_costo_total_{{ r.id }}"
+                                class="form-control bg-light fw-bold text-success"
+                                value="${{ ((r.valor_retoma or 0) + (r.arreglos or 0))|cop }}" readonly>
                         </div>
                     </div>
                     <div class="row g-3">
                         <div class="col-md-4">
                             <label class="form-label fw-bold">Batería (%)</label>
-                            <input type="text" name="bateria" class="form-control bg-light" value="{{ r.bateria or '' }}" placeholder="Ej: 100% o 90%">
+                            <input type="text" name="bateria" class="form-control bg-light"
+                                value="{{ r.bateria or '' }}" placeholder="Ej: 100% o 90%">
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-bold">Precio Sugerido Venta <span class="text-danger">*</span></label>
-                            <input type="text" name="precio_sugerido" class="form-control bg-light format-price" value="0" required>
+                            <label class="form-label fw-bold">Precio Sugerido Venta <span
+                                    class="text-danger">*</span></label>
+                            <input type="text" name="precio_sugerido" class="form-control bg-light format-price"
+                                value="0" required>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-bold">Precio Mínimo Permitido <span class="text-danger">*</span></label>
-                            <input type="text" name="precio_minimo" class="form-control bg-light format-price" value="0" required>
+                            <label class="form-label fw-bold">Precio Mínimo Permitido <span
+                                    class="text-danger">*</span></label>
+                            <input type="text" name="precio_minimo" class="form-control bg-light format-price" value="0"
+                                required>
                         </div>
                     </div>
                 </div>
                 <div class="modal-footer border-0 bg-light">
-                    <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold" data-id="{{ r.id }}" onclick="return validarIngresoRetoma(this.form, this.dataset.id)"><i class="fa-solid fa-check me-1"></i> Confirmar Ingreso</button>
+                    <button type="button" class="btn btn-secondary rounded-pill px-4"
+                        data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold" data-id="{{ r.id }}"
+                        onclick="return validarIngresoRetoma(this.form, this.dataset.id)"><i
+                            class="fa-solid fa-check me-1"></i> Confirmar Ingreso</button>
                 </div>
             </form>
         </div>
@@ -386,7 +430,8 @@
 
 <!-- Modal Observación (visible para todos los estados) -->
 {% if r.observaciones %}
-<div class="modal fade text-start text-wrap" id="modalObs{{ r.id }}" tabindex="-1" aria-hidden="true" style="white-space: normal;">
+<div class="modal fade text-start text-wrap" id="modalObs{{ r.id }}" tabindex="-1" aria-hidden="true"
+    style="white-space: normal;">
     <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content border-0 shadow-lg">
             <div class="modal-header bg-dark text-white border-0 py-2">
@@ -394,7 +439,8 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-3">
-                <p class="mb-1 small text-muted"><strong>{{ (r.marca or '') }} {{ r.modelo }}</strong> · {{ r.imei1 }}</p>
+                <p class="mb-1 small text-muted"><strong>{{ (r.marca or '') }} {{ r.modelo }}</strong> · {{ r.imei1 }}
+                </p>
                 <hr class="my-2">
                 <p class="mb-0" style="white-space: pre-wrap;">{{ r.observaciones }}</p>
             </div>
@@ -413,23 +459,23 @@
     <ul class="pagination justify-content-center flex-wrap gap-1 mb-0">
         <li class="page-item {% if not paginacion.has_prev %}disabled{% endif %}">
             <a class="page-link rounded-pill px-3 shadow-sm"
-               href="{% if paginacion.has_prev %}{{ url_for('retomas_bp.cuarentena', page=paginacion.prev_num, q=q) }}{% else %}#{% endif %}"
-               aria-label="Anterior"><i class="fa-solid fa-chevron-left"></i></a>
+                href="{% if paginacion.has_prev %}{{ url_for('retomas_bp.cuarentena', page=paginacion.prev_num, q=q) }}{% else %}#{% endif %}"
+                aria-label="Anterior"><i class="fa-solid fa-chevron-left"></i></a>
         </li>
         {% for p_num in paginacion.iter_pages(left_edge=1, left_current=2, right_current=2, right_edge=1) %}
-            {% if p_num %}
-                <li class="page-item {% if p_num == paginacion.page %}active{% endif %}">
-                    <a class="page-link rounded-pill px-3 shadow-sm"
-                       href="{{ url_for('retomas_bp.cuarentena', page=p_num, q=q) }}">{{ p_num }}</a>
-                </li>
-            {% else %}
-                <li class="page-item disabled"><span class="page-link rounded-pill px-3">…</span></li>
-            {% endif %}
+        {% if p_num %}
+        <li class="page-item {% if p_num == paginacion.page %}active{% endif %}">
+            <a class="page-link rounded-pill px-3 shadow-sm"
+                href="{{ url_for('retomas_bp.cuarentena', page=p_num, q=q) }}">{{ p_num }}</a>
+        </li>
+        {% else %}
+        <li class="page-item disabled"><span class="page-link rounded-pill px-3">…</span></li>
+        {% endif %}
         {% endfor %}
         <li class="page-item {% if not paginacion.has_next %}disabled{% endif %}">
             <a class="page-link rounded-pill px-3 shadow-sm"
-               href="{% if paginacion.has_next %}{{ url_for('retomas_bp.cuarentena', page=paginacion.next_num, q=q) }}{% else %}#{% endif %}"
-               aria-label="Siguiente"><i class="fa-solid fa-chevron-right"></i></a>
+                href="{% if paginacion.has_next %}{{ url_for('retomas_bp.cuarentena', page=paginacion.next_num, q=q) }}{% else %}#{% endif %}"
+                aria-label="Siguiente"><i class="fa-solid fa-chevron-right"></i></a>
         </li>
     </ul>
 </nav>
@@ -438,7 +484,7 @@
 <script>
     // Search: submit form on typing (debounced)
     let searchTimer;
-    document.getElementById('searchInput').addEventListener('keyup', function() {
+    document.getElementById('searchInput').addEventListener('keyup', function () {
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => {
             document.getElementById('filtroForm').submit();
@@ -457,7 +503,7 @@
         }
     });
 
-    document.addEventListener('DOMContentLoaded', function() {
+    document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('.modal').forEach(modalEl => {
             if (modalEl.parentElement !== document.body) {
                 document.body.appendChild(modalEl);
@@ -481,7 +527,7 @@
         const arreglosInput = document.getElementById(`retoma_arreglos_${id}`);
         const totalInput = document.getElementById(`retoma_costo_total_${id}`);
         if (!arreglosInput || !totalInput) return;
-        
+
         const base = parseInt(valorBase, 10) || 0;
         const arreglosVal = parseInt(arreglosInput.value.replace(/\D/g, ''), 10) || 0;
         const total = base + arreglosVal;
@@ -491,7 +537,7 @@
     function toggleOkContabilidad(retomaId, btnEl) {
         const csrfToken = "{{ csrf_token() }}";
         btnEl.disabled = true;
-        
+
         fetch(`/retomas/toggle_ok_contabilidad/${retomaId}`, {
             method: 'POST',
             headers: {
@@ -500,23 +546,23 @@
                 'X-Requested-With': 'XMLHttpRequest'
             }
         })
-        .then(res => res.json())
-        .then(data => {
-            btnEl.disabled = false;
-            if (data.success) {
-                if (data.ok_contabilidad) {
-                    btnEl.className = 'btn btn-sm btn-success text-white fw-bold rounded-pill px-2 py-1 shadow-sm';
-                    btnEl.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i> OK';
-                } else {
-                    btnEl.className = 'btn btn-sm btn-outline-secondary text-muted rounded-pill px-2 py-1';
-                    btnEl.innerHTML = '<i class="fa-regular fa-circle me-1"></i> Pendiente';
+            .then(res => res.json())
+            .then(data => {
+                btnEl.disabled = false;
+                if (data.success) {
+                    if (data.ok_contabilidad) {
+                        btnEl.className = 'btn btn-sm btn-success text-white fw-bold rounded-pill px-2 py-1 shadow-sm';
+                        btnEl.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i> OK';
+                    } else {
+                        btnEl.className = 'btn btn-sm btn-outline-secondary text-muted rounded-pill px-2 py-1';
+                        btnEl.innerHTML = '<i class="fa-regular fa-circle me-1"></i> Pendiente';
+                    }
                 }
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            alert("Ocurrió un error de red al intentar actualizar el estado.");
-        });
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert("Ocurrió un error de red al intentar actualizar el estado.");
+            });
     }
 
     function toggleOkVenta(retomaId, buttonElement) {
@@ -528,24 +574,24 @@
                 'X-Requested-With': 'XMLHttpRequest'
             }
         })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                if (data.ok_venta) {
-                    buttonElement.className = 'btn btn-sm btn-success text-white fw-bold rounded-pill px-2 py-1 shadow-sm';
-                    buttonElement.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i> OK';
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    if (data.ok_venta) {
+                        buttonElement.className = 'btn btn-sm btn-success text-white fw-bold rounded-pill px-2 py-1 shadow-sm';
+                        buttonElement.innerHTML = '<i class="fa-solid fa-circle-check me-1"></i> OK';
+                    } else {
+                        buttonElement.className = 'btn btn-sm btn-outline-secondary text-muted rounded-pill px-2 py-1 shadow-sm';
+                        buttonElement.innerHTML = '<i class="fa-regular fa-circle me-1"></i> Pendiente';
+                    }
                 } else {
-                    buttonElement.className = 'btn btn-sm btn-outline-secondary text-muted rounded-pill px-2 py-1 shadow-sm';
-                    buttonElement.innerHTML = '<i class="fa-regular fa-circle me-1"></i> Pendiente';
+                    alert("Error al actualizar el estado: " + data.message);
                 }
-            } else {
-                alert("Error al actualizar el estado: " + data.message);
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            alert("Ocurrió un error de red al intentar actualizar el estado.");
-        });
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert("Ocurrió un error de red al intentar actualizar el estado.");
+            });
     }
 
     // Funciones para selección en lote y modales de Retomas
@@ -637,7 +683,7 @@
 
         selectedIdsInput.value = selected.map(s => s.id).join(',');
         titulo.textContent = `¿Eliminar ${selected.length} retomas seleccionadas?`;
-        
+
         let resumen = selected.slice(0, 5).map(s => s.nombre + (s.imei ? ` (${s.imei})` : '')).join('<br>');
         if (selected.length > 5) {
             resumen += `<br><span class="text-muted">... y ${selected.length - 5} más</span>`;
@@ -737,7 +783,8 @@
                 <h5 class="modal-title fs-6 fw-bold">
                     <i class="fa-solid fa-triangle-exclamation me-2"></i> Confirmar Eliminación Protegida
                 </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                    aria-label="Close"></button>
             </div>
             <form id="formEliminarRetomasLote" method="POST" action="{{ url_for('retomas_bp.eliminar_retomas_lote') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -752,21 +799,24 @@
                     <p class="text-muted small mb-3" id="eliminarRetomasDescripcion">
                         Esta acción es irreversible y eliminará los registros de retomas.
                     </p>
-                    
+
                     <div class="alert alert-warning text-start small py-2 px-3 mb-3">
-                        <i class="fa-solid fa-key me-1"></i> <strong>Se requiere Token de Seguridad:</strong> Ingrese el código de autorización para proceder con la eliminación.
+                        <i class="fa-solid fa-key me-1"></i> <strong>Se requiere Token de Seguridad:</strong> Ingrese el
+                        código de autorización para proceder con la eliminación.
                     </div>
 
                     <div class="text-start mb-2">
                         <label class="form-label small fw-bold text-secondary">Token Secreto de Eliminación:</label>
                         <div class="input-group">
                             <span class="input-group-text bg-light"><i class="fa-solid fa-lock text-muted"></i></span>
-                            <input type="password" name="token_secreto" id="inputTokenSecretoRetomas" class="form-control" placeholder="Ingrese token secreto" required autocomplete="off">
+                            <input type="password" name="token_secreto" id="inputTokenSecretoRetomas"
+                                class="form-control" placeholder="Ingrese token secreto" required autocomplete="off">
                         </div>
                     </div>
                 </div>
                 <div class="modal-footer border-top py-2 bg-light">
-                    <button type="button" class="btn btn-secondary rounded-pill btn-sm px-3" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-secondary rounded-pill btn-sm px-3"
+                        data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-danger rounded-pill btn-sm px-4 fw-bold shadow-sm">
                         <i class="fa-solid fa-trash-can me-1"></i> Confirmar Eliminación
                     </button>
@@ -793,9 +843,11 @@
                     <div class="alert alert-light border small mb-3 py-2">
                         <div class="d-flex align-items-center mb-1">
                             <i class="fa-solid fa-recycle text-warning me-2 fs-5"></i>
-                            <span class="fw-bold">Equipos de Retoma seleccionados: <span class="badge bg-primary" id="soporte_retomas_badge_cant">0</span></span>
+                            <span class="fw-bold">Equipos de Retoma seleccionados: <span class="badge bg-primary"
+                                    id="soporte_retomas_badge_cant">0</span></span>
                         </div>
-                        <div id="soporte_retomas_lista_equipos" class="small text-muted text-truncate" style="max-height: 80px; overflow-y: auto;"></div>
+                        <div id="soporte_retomas_lista_equipos" class="small text-muted text-truncate"
+                            style="max-height: 80px; overflow-y: auto;"></div>
                     </div>
 
                     <div class="row g-2 mb-3">
@@ -804,9 +856,9 @@
                             <select name="asesor_id" class="form-select form-select-sm" required>
                                 <option value="">-- Seleccionar Asesor --</option>
                                 {% if asesores_disponibles %}
-                                    {% for asr in asesores_disponibles %}
-                                    <option value="{{ asr.id }}">{{ asr.nombre }}</option>
-                                    {% endfor %}
+                                {% for asr in asesores_disponibles %}
+                                <option value="{{ asr.id }}">{{ asr.nombre }}</option>
+                                {% endfor %}
                                 {% endif %}
                             </select>
                         </div>
@@ -815,9 +867,9 @@
                             <select name="technician_id" class="form-select form-select-sm" required>
                                 <option value="">-- Seleccionar Técnico --</option>
                                 {% if tecnicos_disponibles %}
-                                    {% for tec in tecnicos_disponibles %}
-                                    <option value="{{ tec.id }}">{{ tec.nombre }}</option>
-                                    {% endfor %}
+                                {% for tec in tecnicos_disponibles %}
+                                <option value="{{ tec.id }}">{{ tec.nombre }}</option>
+                                {% endfor %}
                                 {% endif %}
                             </select>
                         </div>
@@ -825,7 +877,8 @@
 
                     <div class="mb-3">
                         <label class="form-label small fw-bold text-dark">Tipo de Arreglo / Servicio</label>
-                        <select name="tipo_arreglo" class="form-select form-select-sm" required onchange="toggleTipoArregloOtroRetoma(this)">
+                        <select name="tipo_arreglo" class="form-select form-select-sm" required
+                            onchange="toggleTipoArregloOtroRetoma(this)">
                             <option value="Revisión General / Diagnóstico">Revisión General / Diagnóstico</option>
                             <option value="Cambio de Pantalla">Cambio de Pantalla</option>
                             <option value="Cambio de Batería">Cambio de Batería</option>
@@ -839,13 +892,15 @@
                             <option value="Otro">Otro (Especificar)</option>
                         </select>
                         <div class="mt-2" id="otro_tipo_lote_retoma" style="display: none;">
-                            <input type="text" name="tipo_arreglo_otro" class="form-control form-control-sm" placeholder="Especifique el tipo de arreglo...">
+                            <input type="text" name="tipo_arreglo_otro" class="form-control form-control-sm"
+                                placeholder="Especifique el tipo de arreglo...">
                         </div>
                     </div>
 
                     <div class="mb-3">
                         <label class="form-label small fw-bold text-dark">Motivo de Falla / Diagnóstico Inicial</label>
-                        <textarea name="motivo_falla" class="form-control form-control-sm" rows="2" placeholder="Detalle la falla presentada por los equipos..." required></textarea>
+                        <textarea name="motivo_falla" class="form-control form-control-sm" rows="2"
+                            placeholder="Detalle la falla presentada por los equipos..." required></textarea>
                     </div>
 
                     <div class="mb-2">
@@ -854,7 +909,8 @@
                     </div>
                 </div>
                 <div class="modal-footer border-top py-2 bg-light">
-                    <button type="button" class="btn btn-secondary rounded-pill btn-sm px-3" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-secondary rounded-pill btn-sm px-3"
+                        data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-warning rounded-pill btn-sm px-4 fw-bold shadow-sm">
                         <i class="fa-solid fa-paper-plane me-1"></i> Enviar a Soporte
                     </button>
@@ -867,14 +923,17 @@
 <!-- MODAL REGISTRAR RETOMAS DIRECTAS (SOPORTE PARA MÚLTIPLES EQUIPOS) -->
 <div class="modal fade text-start" id="modalNuevaRetoma" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable" style="max-height: 92vh;">
-        <div class="modal-content border-0 shadow-lg rounded-4 d-flex flex-column" style="max-height: 90vh; overflow: hidden;">
+        <div class="modal-content border-0 shadow-lg rounded-4 d-flex flex-column"
+            style="max-height: 90vh; overflow: hidden;">
             <div class="modal-header bg-dark text-white py-3 flex-shrink-0">
                 <h5 class="modal-title fw-bold fs-6">
                     <i class="fa-solid fa-recycle text-brand-pink me-2"></i> Registrar Retomas Directas
                 </h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                    aria-label="Close"></button>
             </div>
-            <form action="{{ url_for('retomas_bp.crear_retoma_directa') }}" method="POST" id="formRegistroRetomasLote" class="d-flex flex-column m-0" style="min-height: 0; flex: 1 1 auto; overflow: hidden;">
+            <form action="{{ url_for('retomas_bp.crear_retoma_directa') }}" method="POST" id="formRegistroRetomasLote"
+                class="d-flex flex-column m-0" style="min-height: 0; flex: 1 1 auto; overflow: hidden;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body p-4" style="overflow-y: auto; max-height: calc(88vh - 135px);">
                     <!-- Datos Generales de la Operación / Sede -->
@@ -886,11 +945,12 @@
                                 </label>
                                 <select name="branch_id" class="form-select form-select-sm" required>
                                     {% if sucursales_disponibles %}
-                                        {% for br in sucursales_disponibles %}
-                                        <option value="{{ br.id }}" {% if current_user.branch_id == br.id %}selected{% endif %}>{{ br.nombre }}</option>
-                                        {% endfor %}
+                                    {% for br in sucursales_disponibles %}
+                                    <option value="{{ br.id }}" {% if current_user.branch_id==br.id %}selected{% endif
+                                        %}>{{ br.nombre }}</option>
+                                    {% endfor %}
                                     {% else %}
-                                        <option value="1">Principal</option>
+                                    <option value="1">Principal</option>
                                     {% endif %}
                                 </select>
                             </div>
@@ -898,27 +958,35 @@
                                 <label class="form-label small fw-bold text-dark mb-1">
                                     <i class="fa-solid fa-id-badge text-primary me-1"></i> Código de Asesor *
                                 </label>
-                                <input type="text" name="codigo_asesor" id="codigoAsesorRetomaInput" class="form-control form-control-sm font-mono fw-bold" placeholder="Escribe tu código" required autocomplete="off" oninput="buscarAsesorPorCodigo(this.value)">
+                                <input type="text" name="codigo_asesor" id="codigoAsesorRetomaInput"
+                                    class="form-control form-control-sm font-mono fw-bold"
+                                    placeholder="Escribe tu código" required autocomplete="off"
+                                    oninput="buscarAsesorPorCodigo(this.value)">
                             </div>
                             <div class="col-12 col-md-3">
                                 <label class="form-label small fw-bold text-dark mb-1">
                                     <i class="fa-solid fa-user-tie text-muted me-1"></i> Asesor Responsable
                                 </label>
                                 <input type="hidden" name="asesor_retoma_id" id="asesorRetomaIdHidden">
-                                <div id="asesorDetectadoBox" class="form-control form-control-sm bg-white d-flex align-items-center text-muted fst-italic text-truncate" style="min-height: 31px;">
-                                    <span class="small"><i class="fa-solid fa-arrow-left me-1 text-primary"></i> Ingresa tu código</span>
+                                <div id="asesorDetectadoBox"
+                                    class="form-control form-control-sm bg-white d-flex align-items-center text-muted fst-italic text-truncate"
+                                    style="min-height: 31px;">
+                                    <span class="small"><i class="fa-solid fa-arrow-left me-1 text-primary"></i> Ingresa
+                                        tu código</span>
                                 </div>
                             </div>
                             <div class="col-12 col-md-3">
                                 <label class="form-label small fw-bold text-dark mb-1">
                                     <i class="fa-solid fa-user text-muted me-1"></i> Cliente / Proveedor
                                 </label>
-                                <input type="text" name="proveedor" class="form-control form-control-sm" value="Cliente" placeholder="Nombre de quien entrega">
+                                <input type="text" name="proveedor" class="form-control form-control-sm" value="Cliente"
+                                    placeholder="Nombre de quien entrega">
                             </div>
                         </div>
                         <div class="mt-2 text-muted small d-flex align-items-center gap-1" style="font-size: 0.72rem;">
                             <i class="fa-solid fa-shield-halved text-success"></i>
-                            <span>Seguridad: El asesor digita su código y el sistema certifica automáticamente su identidad en la retoma.</span>
+                            <span>Seguridad: El asesor digita su código y el sistema certifica automáticamente su
+                                identidad en la retoma.</span>
                         </div>
                     </div>
 
@@ -926,7 +994,8 @@
                         <span class="small fw-bold text-uppercase text-muted" style="letter-spacing: 0.05em;">
                             <i class="fa-solid fa-mobile-screen-button me-1 text-primary"></i> Equipos a Ingresar
                         </span>
-                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1 small">
+                        <span
+                            class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1 small">
                             <span id="totalEquiposLote">1</span> celular(es) en este registro
                         </span>
                     </div>
@@ -934,12 +1003,16 @@
                     <!-- Contenedor dinámico de celulares -->
                     <div id="contenedorEquiposRetoma">
                         <!-- Celular #1 -->
-                        <div class="card border rounded-3 mb-2 p-3 shadow-xs equipo-retoma-item bg-white position-relative">
+                        <div
+                            class="card border rounded-3 mb-2 p-3 shadow-xs equipo-retoma-item bg-white position-relative">
                             <div class="d-flex justify-content-between align-items-center mb-2 pb-1 border-bottom">
                                 <span class="fw-bold text-dark small numero-equipo-titulo">
                                     <i class="fa-solid fa-mobile-screen text-primary me-1"></i> Celular #1
                                 </span>
-                                <button type="button" class="btn btn-outline-danger btn-sm rounded-pill px-2 py-0 btn-eliminar-equipo" onclick="eliminarFilaRetoma(this)" style="display: none;" title="Quitar este celular">
+                                <button type="button"
+                                    class="btn btn-outline-danger btn-sm rounded-pill px-2 py-0 btn-eliminar-equipo"
+                                    onclick="eliminarFilaRetoma(this)" style="display: none;"
+                                    title="Quitar este celular">
                                     <i class="fa-solid fa-trash-can small me-1"></i> Quitar
                                 </button>
                             </div>
@@ -948,11 +1021,14 @@
                             <div class="row g-2 mb-2">
                                 <div class="col-12 col-sm-6 col-md-2">
                                     <label class="form-label small fw-bold text-muted mb-1">Marca *</label>
-                                    <input type="text" name="marca[]" class="form-control form-control-sm" list="marcasList" placeholder="Ej: Apple, Samsung" required>
+                                    <input type="text" name="marca[]" class="form-control form-control-sm"
+                                        list="marcasList" placeholder="Ej: Apple, Samsung" required>
                                 </div>
                                 <div class="col-12 col-sm-6 col-md-4">
-                                    <label class="form-label small fw-bold text-muted mb-1">Modelo / Referencia *</label>
-                                    <input type="text" name="modelo[]" class="form-control form-control-sm" placeholder="Ej: iPhone 13 128GB" required>
+                                    <label class="form-label small fw-bold text-muted mb-1">Modelo / Referencia
+                                        *</label>
+                                    <input type="text" name="modelo[]" class="form-control form-control-sm"
+                                        placeholder="Ej: iPhone 13 128GB" required>
                                 </div>
                                 <div class="col-6 col-sm-4 col-md-2">
                                     <label class="form-label small fw-bold text-muted mb-1">Almacenamiento</label>
@@ -968,11 +1044,13 @@
                                 </div>
                                 <div class="col-6 col-sm-4 col-md-2">
                                     <label class="form-label small fw-bold text-muted mb-1">Color</label>
-                                    <input type="text" name="color[]" class="form-control form-control-sm" placeholder="Ej: Azul, Negro">
+                                    <input type="text" name="color[]" class="form-control form-control-sm"
+                                        placeholder="Ej: Azul, Negro">
                                 </div>
                                 <div class="col-12 col-sm-4 col-md-2">
                                     <label class="form-label small fw-bold text-muted mb-1">Batería (%)</label>
-                                    <input type="text" name="bateria[]" class="form-control form-control-sm" placeholder="Ej: 85%">
+                                    <input type="text" name="bateria[]" class="form-control form-control-sm"
+                                        placeholder="Ej: 85%">
                                 </div>
                             </div>
 
@@ -980,22 +1058,30 @@
                             <div class="row g-2">
                                 <div class="col-12 col-sm-6 col-md-3">
                                     <label class="form-label small fw-bold text-muted mb-1">IMEI 1 (Principal) *</label>
-                                    <input type="text" name="imei1[]" class="form-control form-control-sm font-mono" placeholder="15 dígitos" required maxlength="20">
+                                    <input type="text" name="imei1[]" class="form-control form-control-sm font-mono"
+                                        placeholder="15 dígitos" required maxlength="20">
                                 </div>
                                 <div class="col-12 col-sm-6 col-md-2">
                                     <label class="form-label small fw-bold text-muted mb-1">IMEI 2 (Opcional)</label>
-                                    <input type="text" name="imei2[]" class="form-control form-control-sm font-mono" placeholder="Opcional" maxlength="20">
+                                    <input type="text" name="imei2[]" class="form-control form-control-sm font-mono"
+                                        placeholder="Opcional" maxlength="20">
                                 </div>
                                 <div class="col-12 col-sm-6 col-md-3">
-                                    <label class="form-label small fw-bold text-muted mb-1">Valor Retoma ($ COP) *</label>
+                                    <label class="form-label small fw-bold text-muted mb-1">Valor Retoma ($ COP)
+                                        *</label>
                                     <div class="input-group input-group-sm">
                                         <span class="input-group-text">$</span>
-                                        <input type="text" name="valor_retoma[]" class="form-control form-control-sm format-price fw-bold input-valor-retoma" placeholder="0" required onkeyup="formatInputCOP(this); recalcularTotalRetomasLote();">
+                                        <input type="text" name="valor_retoma[]"
+                                            class="form-control form-control-sm format-price fw-bold input-valor-retoma"
+                                            placeholder="0" required
+                                            onkeyup="formatInputCOP(this); recalcularTotalRetomasLote();">
                                     </div>
                                 </div>
                                 <div class="col-12 col-sm-6 col-md-4">
-                                    <label class="form-label small fw-bold text-muted mb-1">Observaciones / Detalles</label>
-                                    <input type="text" name="observaciones[]" class="form-control form-control-sm" placeholder="Rayones, estado físico, etc.">
+                                    <label class="form-label small fw-bold text-muted mb-1">Observaciones /
+                                        Detalles</label>
+                                    <input type="text" name="observaciones[]" class="form-control form-control-sm"
+                                        placeholder="Rayones, estado físico, etc.">
                                 </div>
                             </div>
                         </div>
@@ -1004,14 +1090,18 @@
                     <!-- Botón para Agregar Otro Celular y Resumen -->
                     <div class="row g-2 align-items-center mb-3">
                         <div class="col-12 col-md-6">
-                            <button type="button" class="btn btn-outline-primary rounded-pill btn-sm fw-bold px-3 py-2 w-100 shadow-xs" onclick="agregarFilaRetoma()">
+                            <button type="button"
+                                class="btn btn-outline-primary rounded-pill btn-sm fw-bold px-3 py-2 w-100 shadow-xs"
+                                onclick="agregarFilaRetoma()">
                                 <i class="fa-solid fa-plus-circle me-1"></i> + Añadir Otro Celular a este Registro
                             </button>
                         </div>
                         <div class="col-12 col-md-6">
-                            <div class="d-flex justify-content-between align-items-center p-2 px-3 bg-light rounded-pill border">
+                            <div
+                                class="d-flex justify-content-between align-items-center p-2 px-3 bg-light rounded-pill border">
                                 <span class="small text-muted fw-semibold">Total a pagar / registrar:</span>
-                                <span class="font-mono fw-bold text-success fs-5">$<span id="valorTotalLote">0</span></span>
+                                <span class="font-mono fw-bold text-success fs-5">$<span
+                                        id="valorTotalLote">0</span></span>
                             </div>
                         </div>
                     </div>
@@ -1027,8 +1117,10 @@
                     </datalist>
                 </div>
 
-                <div class="modal-footer border-top py-2.5 bg-light d-flex justify-content-between align-items-center flex-shrink-0 mt-auto">
-                    <button type="button" class="btn btn-secondary rounded-pill btn-sm px-3" data-bs-dismiss="modal">Cancelar</button>
+                <div
+                    class="modal-footer border-top py-2.5 bg-light d-flex justify-content-between align-items-center flex-shrink-0 mt-auto">
+                    <button type="button" class="btn btn-secondary rounded-pill btn-sm px-3"
+                        data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-primary rounded-pill btn-sm px-4 fw-bold shadow-sm">
                         <i class="fa-solid fa-floppy-disk me-1"></i> Guardar Retomas
                     </button>
@@ -1039,14 +1131,14 @@
 </div>
 
 <script>
-function agregarFilaRetoma() {
-    const contenedor = document.getElementById('contenedorEquiposRetoma');
-    const items = contenedor.querySelectorAll('.equipo-retoma-item');
-    const nuevoIndex = items.length + 1;
+    function agregarFilaRetoma() {
+        const contenedor = document.getElementById('contenedorEquiposRetoma');
+        const items = contenedor.querySelectorAll('.equipo-retoma-item');
+        const nuevoIndex = items.length + 1;
 
-    const div = document.createElement('div');
-    div.className = 'card border rounded-3 mb-2 p-3 shadow-xs equipo-retoma-item bg-white position-relative';
-    div.innerHTML = `
+        const div = document.createElement('div');
+        div.className = 'card border rounded-3 mb-2 p-3 shadow-xs equipo-retoma-item bg-white position-relative';
+        div.innerHTML = `
         <div class="d-flex justify-content-between align-items-center mb-2 pb-1 border-bottom">
             <span class="fw-bold text-dark small numero-equipo-titulo">
                 <i class="fa-solid fa-mobile-screen text-primary me-1"></i> Celular #${nuevoIndex}
@@ -1111,130 +1203,130 @@ function agregarFilaRetoma() {
             </div>
         </div>
     `;
-    contenedor.appendChild(div);
-    actualizarNumerosEquiposRetoma();
-    const inputMarca = div.querySelector('input[name="marca[]"]');
-    if (inputMarca) inputMarca.focus();
-}
-
-function eliminarFilaRetoma(btn) {
-    const item = btn.closest('.equipo-retoma-item');
-    if (item) {
-        item.remove();
+        contenedor.appendChild(div);
         actualizarNumerosEquiposRetoma();
-        recalcularTotalRetomasLote();
+        const inputMarca = div.querySelector('input[name="marca[]"]');
+        if (inputMarca) inputMarca.focus();
     }
-}
 
-function actualizarNumerosEquiposRetoma() {
-    const items = document.querySelectorAll('.equipo-retoma-item');
-    items.forEach((item, index) => {
-        const titulo = item.querySelector('.numero-equipo-titulo');
-        if (titulo) {
-            titulo.innerHTML = `<i class="fa-solid fa-mobile-screen text-primary me-1"></i> Celular #${index + 1}`;
+    function eliminarFilaRetoma(btn) {
+        const item = btn.closest('.equipo-retoma-item');
+        if (item) {
+            item.remove();
+            actualizarNumerosEquiposRetoma();
+            recalcularTotalRetomasLote();
         }
-        const btnEliminar = item.querySelector('.btn-eliminar-equipo');
-        if (btnEliminar) {
-            btnEliminar.style.display = items.length > 1 ? '' : 'none';
-        }
-    });
-    const contBadge = document.getElementById('totalEquiposLote');
-    if (contBadge) contBadge.textContent = items.length;
-}
+    }
 
-function recalcularTotalRetomasLote() {
-    let total = 0;
-    document.querySelectorAll('.input-valor-retoma').forEach(inp => {
-        const val = parseInt((inp.value || '').replace(/\D/g, ''), 10);
-        if (!isNaN(val)) total += val;
-    });
-    const totalEl = document.getElementById('valorTotalLote');
-    if (totalEl) totalEl.textContent = total.toLocaleString('es-CO');
-}
+    function actualizarNumerosEquiposRetoma() {
+        const items = document.querySelectorAll('.equipo-retoma-item');
+        items.forEach((item, index) => {
+            const titulo = item.querySelector('.numero-equipo-titulo');
+            if (titulo) {
+                titulo.innerHTML = `<i class="fa-solid fa-mobile-screen text-primary me-1"></i> Celular #${index + 1}`;
+            }
+            const btnEliminar = item.querySelector('.btn-eliminar-equipo');
+            if (btnEliminar) {
+                btnEliminar.style.display = items.length > 1 ? '' : 'none';
+            }
+        });
+        const contBadge = document.getElementById('totalEquiposLote');
+        if (contBadge) contBadge.textContent = items.length;
+    }
 
-const ASESORES_RETOMA_LISTA = [
-    {% if asesores_disponibles %}
-        {% for asr in asesores_disponibles %}
-        {
-            id: {{ asr.id }},
-            nombre: {{ asr.nombre|tojson }},
-            codigo: {{ (asr.codigo or 'ASE-%03d' % asr.id)|tojson }}
-        }{% if not loop.last %},{% endif %}
-        {% endfor %}
+    function recalcularTotalRetomasLote() {
+        let total = 0;
+        document.querySelectorAll('.input-valor-retoma').forEach(inp => {
+            const val = parseInt((inp.value || '').replace(/\D/g, ''), 10);
+            if (!isNaN(val)) total += val;
+        });
+        const totalEl = document.getElementById('valorTotalLote');
+        if (totalEl) totalEl.textContent = total.toLocaleString('es-CO');
+    }
+
+    const ASESORES_RETOMA_LISTA = [
+        {% if asesores_disponibles %}
+    {% for asr in asesores_disponibles %}
+    {
+        id: { { asr.id } },
+        nombre: { { asr.nombre | tojson } },
+        codigo: { { (asr.codigo or 'ASE-%03d' % asr.id)| tojson } }
+    } {% if not loop.last %}, {% endif %}
+    {% endfor %}
     {% endif %}
 ];
 
-function buscarAsesorPorCodigo(rawVal) {
-    const val = (rawVal || '').trim().toUpperCase();
-    const box = document.getElementById('asesorDetectadoBox');
-    const hiddenId = document.getElementById('asesorRetomaIdHidden');
-    const inputCodigo = document.getElementById('codigoAsesorRetomaInput');
-    
-    if (!val) {
-        if (box) {
-            box.className = 'form-control form-control-sm bg-white d-flex align-items-center text-muted fst-italic text-truncate';
-            box.innerHTML = '<span class="small"><i class="fa-solid fa-arrow-left me-1 text-primary"></i> Ingresa tu código</span>';
-        }
-        if (hiddenId) hiddenId.value = '';
-        if (inputCodigo) {
-            inputCodigo.classList.remove('is-valid', 'is-invalid');
-        }
-        return;
-    }
+    function buscarAsesorPorCodigo(rawVal) {
+        const val = (rawVal || '').trim().toUpperCase();
+        const box = document.getElementById('asesorDetectadoBox');
+        const hiddenId = document.getElementById('asesorRetomaIdHidden');
+        const inputCodigo = document.getElementById('codigoAsesorRetomaInput');
 
-    const encontrado = ASESORES_RETOMA_LISTA.find(a => (a.codigo || '').toUpperCase() === val);
-    if (encontrado) {
-        if (box) {
-            box.className = 'form-control form-control-sm bg-success-subtle border-success text-success fw-bold d-flex align-items-center justify-content-between text-truncate';
-            box.innerHTML = `<span><i class="fa-solid fa-circle-check me-1"></i> ${encontrado.nombre}</span> <span class="badge bg-success text-white py-0.5 px-1.5 ms-1" style="font-size:0.65rem;">Verificado</span>`;
-        }
-        if (hiddenId) hiddenId.value = encontrado.id;
-        if (inputCodigo) {
-            inputCodigo.classList.remove('is-invalid');
-            inputCodigo.classList.add('is-valid');
-        }
-    } else {
-        if (box) {
-            box.className = 'form-control form-control-sm bg-danger-subtle border-danger text-danger d-flex align-items-center text-truncate';
-            box.innerHTML = '<span class="small"><i class="fa-solid fa-circle-xmark me-1"></i> Código no reconocido</span>';
-        }
-        if (hiddenId) hiddenId.value = '';
-        if (inputCodigo) {
-            inputCodigo.classList.remove('is-valid');
-            inputCodigo.classList.add('is-invalid');
-        }
-    }
-}
-
-document.addEventListener('DOMContentLoaded', function() {
-    const formLote = document.getElementById('formRegistroRetomasLote');
-    if (formLote) {
-        formLote.addEventListener('submit', function(e) {
-            const hiddenId = document.getElementById('asesorRetomaIdHidden');
-            const inputCodigo = document.getElementById('codigoAsesorRetomaInput');
-            if (!hiddenId || !hiddenId.value) {
-                e.preventDefault();
-                alert('Debes ingresar un Código de Asesor válido para poder certificar y guardar la retoma.');
-                if (inputCodigo) {
-                    inputCodigo.focus();
-                    inputCodigo.classList.add('is-invalid');
-                }
+        if (!val) {
+            if (box) {
+                box.className = 'form-control form-control-sm bg-white d-flex align-items-center text-muted fst-italic text-truncate';
+                box.innerHTML = '<span class="small"><i class="fa-solid fa-arrow-left me-1 text-primary"></i> Ingresa tu código</span>';
             }
-        });
+            if (hiddenId) hiddenId.value = '';
+            if (inputCodigo) {
+                inputCodigo.classList.remove('is-valid', 'is-invalid');
+            }
+            return;
+        }
+
+        const encontrado = ASESORES_RETOMA_LISTA.find(a => (a.codigo || '').toUpperCase() === val);
+        if (encontrado) {
+            if (box) {
+                box.className = 'form-control form-control-sm bg-success-subtle border-success text-success fw-bold d-flex align-items-center justify-content-between text-truncate';
+                box.innerHTML = `<span><i class="fa-solid fa-circle-check me-1"></i> ${encontrado.nombre}</span> <span class="badge bg-success text-white py-0.5 px-1.5 ms-1" style="font-size:0.65rem;">Verificado</span>`;
+            }
+            if (hiddenId) hiddenId.value = encontrado.id;
+            if (inputCodigo) {
+                inputCodigo.classList.remove('is-invalid');
+                inputCodigo.classList.add('is-valid');
+            }
+        } else {
+            if (box) {
+                box.className = 'form-control form-control-sm bg-danger-subtle border-danger text-danger d-flex align-items-center text-truncate';
+                box.innerHTML = '<span class="small"><i class="fa-solid fa-circle-xmark me-1"></i> Código no reconocido</span>';
+            }
+            if (hiddenId) hiddenId.value = '';
+            if (inputCodigo) {
+                inputCodigo.classList.remove('is-valid');
+                inputCodigo.classList.add('is-invalid');
+            }
+        }
     }
 
-    const modalNuevaRetoma = document.getElementById('modalNuevaRetoma');
-    if (modalNuevaRetoma) {
-        modalNuevaRetoma.addEventListener('hidden.bs.modal', function () {
-            const codInp = document.getElementById('codigoAsesorRetomaInput');
-            if (codInp) codInp.value = '';
-            buscarAsesorPorCodigo('');
-        });
-        modalNuevaRetoma.addEventListener('shown.bs.modal', function () {
-            const codInp = document.getElementById('codigoAsesorRetomaInput');
-            if (codInp) codInp.focus();
-        });
-    }
-});
+    document.addEventListener('DOMContentLoaded', function () {
+        const formLote = document.getElementById('formRegistroRetomasLote');
+        if (formLote) {
+            formLote.addEventListener('submit', function (e) {
+                const hiddenId = document.getElementById('asesorRetomaIdHidden');
+                const inputCodigo = document.getElementById('codigoAsesorRetomaInput');
+                if (!hiddenId || !hiddenId.value) {
+                    e.preventDefault();
+                    alert('Debes ingresar un Código de Asesor válido para poder certificar y guardar la retoma.');
+                    if (inputCodigo) {
+                        inputCodigo.focus();
+                        inputCodigo.classList.add('is-invalid');
+                    }
+                }
+            });
+        }
+
+        const modalNuevaRetoma = document.getElementById('modalNuevaRetoma');
+        if (modalNuevaRetoma) {
+            modalNuevaRetoma.addEventListener('hidden.bs.modal', function () {
+                const codInp = document.getElementById('codigoAsesorRetomaInput');
+                if (codInp) codInp.value = '';
+                buscarAsesorPorCodigo('');
+            });
+            modalNuevaRetoma.addEventListener('shown.bs.modal', function () {
+                const codInp = document.getElementById('codigoAsesorRetomaInput');
+                if (codInp) codInp.focus();
+            });
+        }
+    });
 </script>
 {% endblock %}

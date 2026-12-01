@@ -1006,8 +1006,8 @@ def balance_financiero():
                 pv = Decimal(str(d.precio_venta_final or 0))
                 brutas += (pv * cant)
 
-                if d.nombre_manual:
-                    costos += Decimal(str(d.precio_costo_manual or 0)) * cant
+                if d.nombre_manual or getattr(d, 'es_servicio', False):
+                    costos += Decimal(str(d.costo_unitario or d.precio_costo_manual or 0)) * cant
                 elif d.variant_id:
                     var = d.variante
                     p = d.producto or (var.producto if var else None)

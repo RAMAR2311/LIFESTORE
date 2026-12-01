@@ -481,6 +481,7 @@
                             {{ prod.nombre|replace('Externo ', '')|replace('Acc. Externo ', '') }}
                             {% if detalle.variante %} - <span style="font-weight: 500;">{{ detalle.variante.nombre_variante }}</span>{% endif %}
                         {% elif detalle.nombre_manual %}
+                            {% if detalle.es_servicio %}<span style="display:inline-block; background:#EFF6FF; color:#1D4ED8; border:1px solid #BFDBFE; padding:1px 6px; border-radius:999px; font-size:0.65rem; font-weight:700; margin-right:4px;">SERVICIO TÉCNICO</span>{% endif %}
                             {{ detalle.nombre_manual|replace('Externo ', '')|replace('Acc. Externo ', '') }}
                         {% else %}
                             Ítem ID #{{ detalle.product_id or 'S/N' }}

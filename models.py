@@ -675,8 +675,13 @@ class SaleDetail(db.Model):
     ok_inventario = db.Column(db.Boolean, default=False, nullable=False)
     es_obsequio = db.Column(db.Boolean, default=False, nullable=False)
     costo_unitario = db.Column(db.Numeric(12, 2), default=0.0, nullable=False)
+    es_servicio = db.Column(db.Boolean, default=False, nullable=False)
+    service_catalog_id = db.Column(db.Integer, db.ForeignKey('support_service_catalog.id', ondelete='SET NULL'), nullable=True)
+    technical_service_id = db.Column(db.Integer, db.ForeignKey('technical_services.id', ondelete='SET NULL'), nullable=True)
 
     variante = db.relationship('ProductVariant', backref='ventas_rel', lazy=True)
+    servicio_catalogo = db.relationship('SupportServiceCatalog', foreign_keys=[service_catalog_id])
+    servicio_tecnico = db.relationship('TechnicalService', foreign_keys=[technical_service_id])
 
     def __init__(self, **kwargs):
         super(SaleDetail, self).__init__(**kwargs)
@@ -1178,6 +1183,9 @@ class Warranty(db.Model):
     replacement_product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=True, index=True)
     cambio_sale_id = db.Column(db.Integer, db.ForeignKey('sales.id'), nullable=True, index=True)
     excedente_cobrado = db.Column(db.Numeric(12, 2), nullable=True, default=0.00)
+    # Custodia y destino del equipo defectuoso recibido por garantía ('PENDIENTE', 'EN_TALLER', 'EN_INVENTARIO', 'NO_REPARABLE')
+    estado_equipo_recibido = db.Column(db.String(30), nullable=True, default='PENDIENTE')
+    reingresado_product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=True)
 
     # Relaciones
     sale = db.relationship('Sale', foreign_keys=[sale_id], backref=db.backref('warranties', lazy=True))
@@ -1495,16 +1503,47 @@ class Technician(db.Model):
         super(Technician, self).__init__(**kwargs)
 
 
+class SupportServiceCatalog(db.Model):
+    """Catálogo maestro de servicios de soporte técnico con costo base, precio sugerido y rentabilidad."""
+    __tablename__ = 'support_service_catalog'
+
+    id = db.Column(db.Integer, primary_key=True)
+    nombre = db.Column(db.String(150), nullable=False, index=True)
+    categoria = db.Column(db.String(80), nullable=False, default='General')
+    descripcion = db.Column(db.Text, nullable=True)
+    costo_base = db.Column(db.Numeric(12, 2), nullable=False, default=0.00)
+    precio_sugerido = db.Column(db.Numeric(12, 2), nullable=False, default=0.00)
+    precio_minimo = db.Column(db.Numeric(12, 2), nullable=True, default=0.00)
+    activo = db.Column(db.Boolean, nullable=False, default=True)
+    created_at = db.Column(db.DateTime, default=obtener_hora_bogota, nullable=False)
+
+    def __init__(self, **kwargs):
+        super(SupportServiceCatalog, self).__init__(**kwargs)
+
+    @property
+    def ganancia_sugerida(self):
+        return float(self.precio_sugerido or 0) - float(self.costo_base or 0)
+
+    @property
+    def rentabilidad_pct(self):
+        precio = float(self.precio_sugerido or 0)
+        if precio <= 0:
+            return 0.0
+        return round(((precio - float(self.costo_base or 0)) / precio) * 100.0, 1)
+
+
 class TechnicalService(db.Model):
-    """Ordenes de soporte tecnico / reparacion para celulares de Inventario o Garantias."""
+    """Ordenes de soporte tecnico / reparacion para celulares de Inventario, Garantias, Retomas o Clientes Externos."""
     __tablename__ = 'technical_services'
 
     id = db.Column(db.Integer, primary_key=True)
-    origen = db.Column(db.String(20), nullable=False, default='INVENTARIO', index=True) # 'INVENTARIO' o 'GARANTIA'
+    origen = db.Column(db.String(20), nullable=False, default='INVENTARIO', index=True) # 'INVENTARIO', 'GARANTIA', 'RETOMA', 'EXTERNO'
     
     product_id = db.Column(db.Integer, db.ForeignKey('products.id'), nullable=True, index=True)
     warranty_id = db.Column(db.Integer, db.ForeignKey('warranties.id'), nullable=True, index=True)
     retoma_id = db.Column(db.Integer, db.ForeignKey('retomas.id'), nullable=True, index=True)
+    service_catalog_id = db.Column(db.Integer, db.ForeignKey('support_service_catalog.id', ondelete='SET NULL'), nullable=True, index=True)
+    sale_id = db.Column(db.Integer, db.ForeignKey('sales.id', ondelete='SET NULL'), nullable=True, index=True)
     branch_id = db.Column(db.Integer, db.ForeignKey('branches.id'), nullable=True, index=True)
     technician_id = db.Column(db.Integer, db.ForeignKey('technicians.id'), nullable=True, index=True)
     asesor_id = db.Column(db.Integer, db.ForeignKey('asesores.id'), nullable=True, index=True)
@@ -1515,12 +1554,18 @@ class TechnicalService(db.Model):
     modelo = db.Column(db.String(150), nullable=True)
     imei = db.Column(db.String(50), nullable=True, index=True)
     color = db.Column(db.String(50), nullable=True)
+    capacidad = db.Column(db.String(50), nullable=True)
+
+    cliente_nombre = db.Column(db.String(150), nullable=True)
+    cliente_documento = db.Column(db.String(50), nullable=True)
+    cliente_telefono = db.Column(db.String(50), nullable=True)
 
     motivo_falla = db.Column(db.Text, nullable=False)
     tipo_arreglo = db.Column(db.String(100), nullable=False, default='General', index=True)
     estado = db.Column(db.String(30), nullable=False, default='EN_REVISION', index=True) # EN_REVISION, EN_REPARACION, REPARADO, NO_REPARABLE, ENTREGADO
     
     costo_reparacion = db.Column(db.Numeric(12, 2), nullable=True, default=0.0)
+    precio_cliente = db.Column(db.Numeric(12, 2), nullable=True, default=0.0)
     diagnostico_tecnico = db.Column(db.Text, nullable=True)
     solucion_aplicada = db.Column(db.Text, nullable=True)
 
@@ -1531,6 +1576,8 @@ class TechnicalService(db.Model):
     producto = db.relationship('Product', backref=db.backref('servicios_tecnicos', lazy=True))
     garantia = db.relationship('Warranty', backref=db.backref('servicios_tecnicos', lazy=True))
     retoma = db.relationship('Retoma', backref=db.backref('servicios_tecnicos', lazy=True))
+    servicio_catalogo = db.relationship('SupportServiceCatalog', foreign_keys=[service_catalog_id], backref=db.backref('ordenes', lazy=True))
+    venta = db.relationship('Sale', foreign_keys=[sale_id], backref=db.backref('servicios_tecnicos_facturados', lazy=True))
     branch = db.relationship('Branch', backref=db.backref('servicios_tecnicos', lazy=True))
     asesor = db.relationship('Asesor', foreign_keys=[asesor_id], backref=db.backref('servicios_tecnicos_atendidos', lazy=True))
     created_by = db.relationship('User', foreign_keys=[created_by_id], backref=db.backref('servicios_creados', lazy=True))
@@ -1538,6 +1585,17 @@ class TechnicalService(db.Model):
 
     def __init__(self, **kwargs):
         super(TechnicalService, self).__init__(**kwargs)
+
+    @property
+    def ganancia_neta(self):
+        return float(self.precio_cliente or 0) - float(self.costo_reparacion or 0)
+
+    @property
+    def rentabilidad_pct(self):
+        precio = float(self.precio_cliente or 0)
+        if precio <= 0:
+            return 0.0
+        return round(((precio - float(self.costo_reparacion or 0)) / precio) * 100.0, 1)
 
 
 class ExchangePartner(db.Model):
@@ -1709,6 +1767,50 @@ class ServerPayment(db.Model):
 
     def __init__(self, **kwargs):
         super(ServerPayment, self).__init__(**kwargs)
+
+
+class ZenicDataAgreementAudit(db.Model):
+    """
+    Módulo Legal de Tratamiento de Datos, Custodia Técnica (SIC / Ley 1581 de 2012)
+    y Autorización Audiovisual de Redes Sociales de ZENIC S.A.S.
+    Certificación de integridad y no repudio según Ley 527 de 1999.
+    """
+    __tablename__ = 'zenic_data_agreements_audit'
+
+    id = db.Column(db.Integer, primary_key=True)
+    client_id = db.Column(db.Integer, nullable=False, default=1, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    business_name = db.Column(db.String(255), nullable=False)
+    business_nit = db.Column(db.String(50), nullable=False, index=True)
+    legal_representative = db.Column(db.String(255), nullable=False)
+    legal_rep_id = db.Column(db.String(100), nullable=False)
+    business_city = db.Column(db.String(150), nullable=False, default='Bogotá D.C., Colombia')
+    business_email = db.Column(db.String(150), nullable=False)
+    accepted_terms = db.Column(db.SmallInteger, nullable=False, default=1)
+    accepted_dpa = db.Column(db.SmallInteger, nullable=False, default=1)
+    accepted_media_release = db.Column(db.SmallInteger, nullable=False, default=1)
+    terms_version = db.Column(db.String(20), nullable=False, default='v2026.1')
+    document_sha256 = db.Column(db.String(64), nullable=False)
+    ip_address = db.Column(db.String(45), nullable=True)
+    user_agent = db.Column(db.Text, nullable=True)
+    signature_data = db.Column(db.Text, nullable=False)
+    timestamp_utc5 = db.Column(db.DateTime, default=obtener_hora_bogota, nullable=False)
+
+    usuario = db.relationship('User', backref='acuerdos_legales_firmados', lazy=True)
+
+    def __init__(self, **kwargs):
+        super(ZenicDataAgreementAudit, self).__init__(**kwargs)
+
+    @classmethod
+    def __declare_last__(cls):
+        from sqlalchemy import event
+
+        @event.listens_for(cls, 'before_delete')
+        def impedir_eliminacion_acuerdo(mapper, connection, target):
+            raise ValueError(
+                "PROTECCIÓN LEGAL (Ley 527 de 1999): Los registros de acuerdos y consentimientos firmados son inmutables y no pueden ser eliminados."
+            )
+
 
 
 

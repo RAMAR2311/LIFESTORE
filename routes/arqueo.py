@@ -434,6 +434,42 @@ def extraer_obsequios_dia(ventas_lista):
 
     return obsequios, total_unidades, total_costo
 
+
+def extraer_servicios_dia(ventas_lista):
+    """Extrae los servicios técnicos facturados en el día y calcula su rentabilidad (ingreso, costo, ganancia)."""
+    servicios = []
+    total_ingresos = Decimal('0.00')
+    total_costos = Decimal('0.00')
+
+    for v in ventas_lista:
+        for d in (v.detalles or []):
+            if getattr(d, 'es_servicio', False):
+                cant = int(d.cantidad_vendida or 1)
+                precio_u = Decimal(str(d.precio_venta_final or 0))
+                costo_u = Decimal(str(getattr(d, 'costo_unitario', None) or getattr(d, 'precio_costo_manual', None) or 0))
+                ingreso = precio_u * Decimal(str(cant))
+                costo = costo_u * Decimal(str(cant))
+                ganancia = ingreso - costo
+                rent_pct = float((ganancia / ingreso) * 100) if ingreso > 0 else 0.0
+
+                servicios.append({
+                    'sale_id': v.id,
+                    'numero_factura': v.numero_factura or f"#{v.id:05d}",
+                    'hora': v.fecha_venta.strftime('%H:%M') if v.fecha_venta else '-',
+                    'nombre': d.nombre_manual or 'Servicio Técnico',
+                    'cantidad': cant,
+                    'ingreso': ingreso,
+                    'costo': costo,
+                    'ganancia': ganancia,
+                    'rentabilidad_pct': round(rent_pct, 1)
+                })
+                total_ingresos += ingreso
+                total_costos += costo
+
+    total_ganancia = total_ingresos - total_costos
+    rent_global = round(float((total_ganancia / total_ingresos) * 100), 1) if total_ingresos > 0 else 0.0
+    return servicios, total_ingresos, total_costos, total_ganancia, rent_global
+
 def procesar_unidades_ch(ventas):
     desglose = []
     total_general_ch = Decimal('0')
@@ -552,6 +588,7 @@ def nuevo():
     ventas_del_dia = ventas_query.order_by(Sale.fecha_venta.asc()).all()
     total_efectivo, total_transferencia, total_retomas = calcular_totales_dia(ventas_del_dia)
     obsequios_del_dia, total_unidades_obsequios, total_costo_obsequios = extraer_obsequios_dia(ventas_del_dia)
+    servicios_del_dia, total_ingresos_servicios, total_costos_servicios, total_ganancia_servicios, rent_servicios_pct = extraer_servicios_dia(ventas_del_dia)
 
     # Calcular gastos del día aislados por sucursal (incluye Gastos Diarios y Abonos a Proveedores hechos desde este local)
     gastos_query = Expense.query.filter(
@@ -737,6 +774,11 @@ def nuevo():
         obsequios_del_dia=obsequios_del_dia,
         total_unidades_obsequios=total_unidades_obsequios,
         total_costo_obsequios=total_costo_obsequios,
+        servicios_del_dia=servicios_del_dia,
+        total_ingresos_servicios=total_ingresos_servicios,
+        total_costos_servicios=total_costos_servicios,
+        total_ganancia_servicios=total_ganancia_servicios,
+        rent_servicios_pct=rent_servicios_pct,
         branch_nombre=arqueo_branch_nombre
     )
 

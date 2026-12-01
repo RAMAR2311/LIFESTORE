@@ -1,9 +1,10 @@
 from flask import Blueprint, render_template, request, jsonify, redirect, url_for, flash, session
 from flask_login import login_required, current_user
 from models import (
-    db, Sale, SaleDetail, SalePayment, Warranty, Product, SaleClient, Branch,
+    db, Sale, SaleDetail, SalePayment, Warranty, Product, ProductVariant, SaleClient, Branch,
     BranchStock, StockAdjustment, AuditLog, TechnicalService, ArqueoCaja, obtener_hora_bogota
 )
+from services.stock_service import get_or_create_branch_stock, sync_global_product_stock
 from decorators import admin_required
 from decimal import Decimal
 
@@ -15,6 +16,48 @@ def index():
     if current_user.rol not in ['admin', 'vendedor', 'bodega', 'coordinador']:
         flash('Acceso denegado.', 'danger')
         return redirect(url_for('index'))
+
+    # Auto-reconciliación segura: asegurar que ningún equipo ya entregado como reemplazo siga con stock > 0
+    try:
+        cambios_con_reemplazo = Warranty.query.filter(Warranty.replacement_product_id.isnot(None)).all()
+        hubo_sync_w = False
+        for wc in cambios_con_reemplazo:
+            rep = Product.query.get(wc.replacement_product_id)
+            if rep:
+                prods_mismo_imei = [rep]
+                if rep.imei:
+                    for p_dup in Product.query.filter(Product.imei == rep.imei, Product.id != rep.id).all():
+                        prods_mismo_imei.append(p_dup)
+                for p_chk in prods_mismo_imei:
+                    bs_pos = BranchStock.query.filter(BranchStock.product_id == p_chk.id, BranchStock.cantidad > 0).all()
+                    if (p_chk.cantidad_stock or 0) > 0 or bs_pos:
+                        prev_st = int(p_chk.cantidad_stock or 1)
+                        origin_b_id = bs_pos[0].branch_id if bs_pos else (wc.branch_id or 1)
+                        for b_r in bs_pos:
+                            b_r.cantidad = 0
+                        for v_r in p_chk.variantes:
+                            v_r.cantidad_stock = 0
+                        p_chk.cantidad_stock = 0
+                        p_chk.estado_celular = 'Vendido'
+                        sync_global_product_stock(p_chk.id, None)
+                        existe_kdx = StockAdjustment.query.filter(
+                            StockAdjustment.product_id == p_chk.id,
+                            StockAdjustment.tipo_movimiento.ilike(f"%Cambio por Garantía #{wc.id}%")
+                        ).first()
+                        if not existe_kdx:
+                            db.session.add(StockAdjustment(
+                                product_id=p_chk.id,
+                                admin_id=wc.entregado_por_id or current_user.id,
+                                branch_id=origin_b_id,
+                                tipo_movimiento=f"Cambio por Garantía #{wc.id}",
+                                stock_anterior=prev_st,
+                                stock_nuevo=0
+                            ))
+                        hubo_sync_w = True
+        if hubo_sync_w:
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
     
     query = Warranty.query
     
@@ -294,7 +337,7 @@ def dar_cambio_garantia(id):
     y Gestión Financiera de Excedente (Upgrade) en una sola transacción atómica.
     Accesible para el vendedor en su local y para el administrador.
     """
-    if current_user.rol not in ['admin', 'vendedor', 'bodega']:
+    if current_user.rol not in ['admin', 'vendedor', 'bodega', 'coordinador']:
         flash('No tienes permisos para registrar cambios de garantía.', 'danger')
         return redirect(url_for('warranties_bp.index'))
 
@@ -346,7 +389,7 @@ def dar_cambio_garantia(id):
             flash(f"El equipo '{replacement.nombre}' (IMEI: {replacement.imei or replacement.sku}) no tiene stock disponible ({replacement.cantidad_stock}).", 'danger')
             return redirect(url_for('warranties_bp.index'))
 
-        # 2. Afectación de Inventario del Equipo de Reemplazo (Multi-sede BranchStock + Product + Kardex)
+        # 2. Afectación de Inventario del Equipo de Reemplazo (Multi-sede BranchStock + Product + Variantes + Kardex)
         stock_anterior_val = int(replacement.cantidad_stock or 1)
         bs_rows = BranchStock.query.filter(
             BranchStock.product_id == replacement.id,
@@ -354,8 +397,6 @@ def dar_cambio_garantia(id):
         ).with_for_update().all()
 
         # Determinar automáticamente el local de la operación:
-        # Prioridad: 1) Local del vendedor en sesión, 2) Local de la factura original,
-        # 3) Local donde está el celular de reemplazo, 4) Local de la garantía, 5) Sede activa.
         auto_branch_id = None
         if current_user.rol in ['vendedor', 'bodega'] and current_user.branch_id:
             auto_branch_id = current_user.branch_id
@@ -373,7 +414,6 @@ def dar_cambio_garantia(id):
             auto_branch_id = b_def.id if b_def else 1
 
         target_branch_id = branch_id_form or auto_branch_id
-        # Si la garantía había quedado asociada a una sede antigua 'Principal' inactiva o genérica, corregirla al local real
         if warranty.sale and warranty.sale.branch_id:
             warranty.branch_id = warranty.sale.branch_id
 
@@ -384,8 +424,29 @@ def dar_cambio_garantia(id):
             for b_row in bs_rows:
                 b_row.cantidad = 0
 
+        for var_rep in replacement.variantes:
+            var_rep.cantidad_stock = 0
+
         replacement.cantidad_stock = 0
         replacement.estado_celular = 'Vendido'
+        db.session.flush()
+        sync_global_product_stock(replacement.id, None)
+
+        # Si por importaciones o retomas existiera otro registro Product con el mismo IMEI, sacarlo también del inventario activo
+        if replacement.imei:
+            dups = Product.query.filter(
+                Product.id != replacement.id,
+                db.or_(Product.imei == replacement.imei, Product.imei2 == replacement.imei)
+            ).all()
+            for d_prod in dups:
+                bs_dups = BranchStock.query.filter(BranchStock.product_id == d_prod.id, BranchStock.cantidad > 0).all()
+                for bd in bs_dups:
+                    bd.cantidad = 0
+                for vd in d_prod.variantes:
+                    vd.cantidad_stock = 0
+                d_prod.cantidad_stock = 0
+                d_prod.estado_celular = 'Vendido'
+                sync_global_product_stock(d_prod.id, None)
 
         kardex_mov = StockAdjustment(
             product_id=replacement.id,
@@ -502,6 +563,7 @@ def dar_cambio_garantia(id):
         # 4. Cierre de Garantía y Trazabilidad
         warranty.replacement_product_id = replacement.id
         warranty.resolution = 'Cambio Entregado'
+        warranty.estado_equipo_recibido = warranty.estado_equipo_recibido or 'PENDIENTE'
         warranty.entregado_por_id = current_user.id
         warranty.fecha_entrega = obtener_hora_bogota()
         if asesor_id_form:
@@ -599,3 +661,185 @@ def update_status(id):
         return jsonify({'success': True, 'message': 'Estado actualizado correctamente.'})
     
     return jsonify({'success': False, 'error': 'Estado no válido.'}), 400
+
+
+@warranties_bp.route('/reingresar-inventario/<int:id>', methods=['POST'])
+@login_required
+def reingresar_a_inventario(id):
+    """
+    Envía / reingresa el equipo celular defectuoso recibido en garantía al inventario activo
+    de celulares de la sucursal (después de revisión o reparación, o directamente).
+    """
+    if current_user.rol not in ['admin', 'vendedor', 'bodega', 'coordinador']:
+        flash('No tienes permisos para reingresar equipos desde garantías.', 'danger')
+        return redirect(url_for('warranties_bp.index'))
+
+    warranty = Warranty.query.get_or_404(id)
+    if warranty.estado_equipo_recibido == 'EN_INVENTARIO':
+        flash(f'El equipo recibido en la Garantía #{warranty.id} ya fue ingresado al inventario previamente.', 'warning')
+        return redirect(url_for('warranties_bp.index'))
+
+    def _clean_money(raw, fallback=0.0):
+        s = str(raw or '').replace('$', '').replace('.', '').replace(',', '').strip()
+        try:
+            return float(s) if s else float(fallback)
+        except Exception:
+            return float(fallback)
+
+    target_branch_id = request.form.get('branch_id', type=int)
+    if current_user.rol in ['vendedor', 'bodega'] and current_user.branch_id:
+        target_branch_id = current_user.branch_id
+    elif not target_branch_id:
+        target_branch_id = warranty.branch_id or session.get('active_branch_id')
+    if not target_branch_id:
+        b_def = Branch.query.filter_by(activa=True, tipo='tienda').order_by(Branch.id.asc()).first()
+        target_branch_id = b_def.id if b_def else 1
+
+    branch_obj = Branch.query.get(target_branch_id)
+    branch_nom = branch_obj.nombre if branch_obj else 'Principal'
+
+    estado_cel = (request.form.get('estado_celular') or 'Usado').strip() or 'Usado'
+    bateria = (request.form.get('bateria') or '').strip()
+    color = (request.form.get('color') or '').strip()
+    memoria = (request.form.get('memoria') or '').strip()
+    nota = (request.form.get('nota_reingreso') or '').strip()
+
+    try:
+        prod = warranty.product if (warranty.product and warranty.product.id != warranty.replacement_product_id) else None
+        if not prod and warranty.imei_display:
+            prod_match = Product.query.filter(
+                Product.tipo_inventario == 'celulares',
+                db.or_(Product.imei == warranty.imei_display, Product.imei2 == warranty.imei_display)
+            ).first()
+            if prod_match and prod_match.id != warranty.replacement_product_id:
+                prod = prod_match
+
+        if prod:
+            precio_costo = _clean_money(request.form.get('precio_costo'), float(prod.precio_costo or 0))
+            precio_minimo = _clean_money(request.form.get('precio_minimo'), float(prod.precio_minimo or 0))
+            precio_sugerido = _clean_money(request.form.get('precio_sugerido'), float(prod.precio_sugerido or 0))
+
+            if bateria:
+                prod.bateria = bateria if bateria.endswith('%') else f"{bateria}%"
+            if color:
+                prod.color = color
+            if memoria:
+                prod.memoria = memoria
+            if precio_costo > 0:
+                prod.precio_costo = Decimal(str(precio_costo))
+            if precio_minimo > 0:
+                prod.precio_minimo = Decimal(str(precio_minimo))
+            if precio_sugerido > 0:
+                prod.precio_sugerido = Decimal(str(precio_sugerido))
+
+            for bs in prod.branch_stocks:
+                if bs.branch_id != target_branch_id and bs.cantidad > 0:
+                    bs.cantidad = 0
+
+            bs_target = get_or_create_branch_stock(target_branch_id, prod.id, None, for_update=True)
+            stock_prev = int(bs_target.cantidad or 0)
+            if bs_target.cantidad <= 0:
+                bs_target.cantidad = 1
+            sync_global_product_stock(prod.id, None)
+            prod.estado_celular = estado_cel
+            prod.observacion = f"[REINGRESO GARANTÍA #{warranty.id} - {branch_nom}]: {nota or 'Equipo revisado y habilitado para la venta.'}"
+
+            db.session.add(StockAdjustment(
+                product_id=prod.id,
+                admin_id=current_user.id,
+                branch_id=target_branch_id,
+                tipo_movimiento=f"Reingreso a Inventario desde Garantía #{warranty.id} ({branch_nom})",
+                stock_anterior=stock_prev,
+                stock_nuevo=bs_target.cantidad
+            ))
+            warranty.reingresado_product_id = prod.id
+        else:
+            nombre_new = (request.form.get('nombre_equipo') or warranty.nombre_manual or 'Celular Garantía').strip()
+            imei_new = (request.form.get('imei_equipo') or warranty.imei_display or '').strip() or None
+            precio_costo = _clean_money(request.form.get('precio_costo'), 0.0)
+            precio_minimo = _clean_money(request.form.get('precio_minimo'), 0.0)
+            precio_sugerido = _clean_money(request.form.get('precio_sugerido'), 0.0)
+            bateria_fmt = (bateria if bateria.endswith('%') else f"{bateria}%") if bateria else (f"{warranty.porcentaje_bateria}%" if warranty.porcentaje_bateria else None)
+
+            sku_new = f"GAR-{warranty.id}-{obtener_hora_bogota().strftime('%y%m%d%H%M')}"
+            nuevo_prod = Product(
+                nombre=nombre_new,
+                modelo_celular=nombre_new,
+                sku=sku_new,
+                tipo_inventario='celulares',
+                cantidad_stock=1,
+                precio_costo=Decimal(str(precio_costo)),
+                precio_minimo=Decimal(str(precio_minimo)),
+                precio_sugerido=Decimal(str(precio_sugerido)),
+                imei=imei_new,
+                color=color or None,
+                bateria=bateria_fmt,
+                memoria=memoria or None,
+                estado_celular=estado_cel,
+                proveedor=f"Garantía #{warranty.id}",
+                inventario='PRINCIPAL',
+                observacion=f"[INGRESO DESDE GARANTÍA #{warranty.id} - {branch_nom}]: {nota or 'Equipo recibido en garantía e ingresado a inventario.'}"
+            )
+            db.session.add(nuevo_prod)
+            db.session.flush()
+
+            bs_target = get_or_create_branch_stock(target_branch_id, nuevo_prod.id, None, for_update=True)
+            bs_target.cantidad = 1
+            sync_global_product_stock(nuevo_prod.id, None)
+
+            db.session.add(StockAdjustment(
+                product_id=nuevo_prod.id,
+                admin_id=current_user.id,
+                branch_id=target_branch_id,
+                tipo_movimiento=f"Ingreso a Inventario desde Garantía #{warranty.id} ({branch_nom})",
+                stock_anterior=0,
+                stock_nuevo=1
+            ))
+            warranty.reingresado_product_id = nuevo_prod.id
+            if not warranty.product_id:
+                warranty.product_id = nuevo_prod.id
+
+        warranty.estado_equipo_recibido = 'EN_INVENTARIO'
+        stamp = f"Equipo recibido enviado a Inventario ({branch_nom})" + (f": {nota}" if nota else "")
+        warranty.admin_notes = f"{warranty.admin_notes} | {stamp}".strip(' |') if warranty.admin_notes else stamp
+
+        AuditLog.registrar(
+            action='REINGRESO_GARANTIA_INVENTARIO',
+            user_id=current_user.id,
+            motivo=f"Garantía #{warranty.id}: {stamp}",
+            target_id=warranty.id,
+            target_type='WARRANTY'
+        )
+        db.session.commit()
+        flash(f"✅ Equipo de Garantía #{warranty.id} enviado al inventario de '{branch_nom}' exitosamente.", 'success')
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Error al enviar el equipo a inventario: {str(e)}", 'danger')
+
+    return redirect(url_for('warranties_bp.index'))
+
+
+@warranties_bp.route('/baja-equipo/<int:id>', methods=['POST'])
+@login_required
+def dar_baja_equipo(id):
+    """Marca el equipo defectuoso recibido en garantía como No Reparable / Dado de Baja."""
+    if current_user.rol not in ['admin', 'vendedor', 'bodega', 'coordinador']:
+        flash('No tienes permisos para actualizar garantías.', 'danger')
+        return redirect(url_for('warranties_bp.index'))
+
+    warranty = Warranty.query.get_or_404(id)
+    motivo_baja = (request.form.get('motivo_baja') or '').strip() or 'Dado de baja / No reparable'
+    warranty.estado_equipo_recibido = 'NO_REPARABLE'
+    stamp = f"Equipo recibido dado de baja: {motivo_baja}"
+    warranty.admin_notes = f"{warranty.admin_notes} | {stamp}".strip(' |') if warranty.admin_notes else stamp
+
+    AuditLog.registrar(
+        action='BAJA_EQUIPO_GARANTIA',
+        user_id=current_user.id,
+        motivo=f"Garantía #{warranty.id}: {stamp}",
+        target_id=warranty.id,
+        target_type='WARRANTY'
+    )
+    db.session.commit()
+    flash(f'Equipo de Garantía #{warranty.id} marcado como Dado de Baja / No Reparable.', 'info')
+    return redirect(url_for('warranties_bp.index'))

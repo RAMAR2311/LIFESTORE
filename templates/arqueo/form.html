@@ -302,6 +302,63 @@
                     </table>
                 </div>
             </div>
+
+            <!-- Tabla Separada de Servicios Técnicos y Rentabilidad del Día -->
+            {% if servicios_del_dia and servicios_del_dia|length > 0 %}
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden mt-4">
+                <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <h5 class="fw-bold m-0">
+                        <i class="fa-solid fa-screwdriver-wrench text-primary me-2"></i> Servicios Técnicos &amp; Rentabilidad del Día ({{ branch_nombre }})
+                    </h5>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary rounded-pill px-3">
+                            Cobrado: ${{ (total_ingresos_servicios or 0)|cop|replace(',', '.') }}
+                        </span>
+                        <span class="badge bg-secondary bg-opacity-10 text-dark border rounded-pill px-3">
+                            Costo: ${{ (total_costos_servicios or 0)|cop|replace(',', '.') }}
+                        </span>
+                        <span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill px-3 fw-bold">
+                            Rentabilidad: +${{ (total_ganancia_servicios or 0)|cop|replace(',', '.') }} ({{ rent_servicios_pct }}%)
+                        </span>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle m-0" style="font-size: 0.88rem;">
+                        <thead class="bg-light">
+                            <tr>
+                                <th class="ps-4">FACTURA</th>
+                                <th>HORA</th>
+                                <th>SERVICIO FACTURADO</th>
+                                <th class="text-end">COSTO</th>
+                                <th class="text-end">COBRADO</th>
+                                <th class="text-end pe-4">GANANCIA / RENTAB.</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for srv in servicios_del_dia %}
+                            <tr>
+                                <td class="ps-4 fw-bold text-muted">
+                                    {{ srv.numero_factura }}
+                                    <a href="{{ url_for('sales_bp.imprimir_ticket', sale_id=srv.sale_id) }}" target="_blank" class="btn btn-sm btn-outline-primary py-0 px-2 ms-1 rounded-pill d-print-none">
+                                        <i class="fa-solid fa-file-invoice"></i>
+                                    </a>
+                                </td>
+                                <td class="text-muted">{{ srv.hora }}</td>
+                                <td class="fw-semibold text-dark">{{ srv.cantidad }}x {{ srv.nombre }}</td>
+                                <td class="text-end text-muted">${{ srv.costo|cop|replace(',', '.') }}</td>
+                                <td class="text-end fw-bold text-primary">${{ srv.ingreso|cop|replace(',', '.') }}</td>
+                                <td class="text-end pe-4">
+                                    <span class="badge {% if srv.ganancia > 0 %}bg-success bg-opacity-10 text-success border border-success{% else %}bg-secondary bg-opacity-10 text-secondary border{% endif %} rounded-pill px-2.5 fw-bold">
+                                        +${{ srv.ganancia|cop|replace(',', '.') }} ({{ srv.rentabilidad_pct }}%)
+                                    </span>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            {% endif %}
             
         </div>
 

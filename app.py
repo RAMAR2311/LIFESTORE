@@ -11,7 +11,7 @@ from flask_wtf.csrf import CSRFProtect
 from models import (
     db, User, Branch, BranchStock, StockTransfer, StockTransferItem,
     Product, ProductVariant, Sale, ArqueoCaja, StockAdjustment, Maneo, Expense, Warranty, Retoma, Vale,
-    ServerPayment, obtener_hora_bogota
+    ServerPayment, ZenicDataAgreementAudit, SupportServiceCatalog, obtener_hora_bogota
 )
 
 def create_app():
@@ -155,6 +155,10 @@ def create_app():
     # Registro de Blueprint Mensualidad Servidor Zenic
     from routes.servidor import servidor_bp
     app.register_blueprint(servidor_bp, url_prefix='/servidor')
+
+    # Registro de Blueprint Legal & SIC
+    from routes.legal import legal_bp
+    app.register_blueprint(legal_bp, url_prefix='/legal')
 
 
     @app.template_filter('cop')
@@ -421,6 +425,25 @@ def create_app():
         }
         return dict(pago_servidor=pago_servidor)
 
+    @app.context_processor
+    def inject_legal_agreement():
+        """Inyecta el estado de formalización del Acuerdo Legal SIC / Zenic S.A.S."""
+        try:
+            acuerdo = ZenicDataAgreementAudit.query.order_by(ZenicDataAgreementAudit.id.desc()).first()
+            return {
+                'acuerdo_sic_firmado': (acuerdo is not None),
+                'acuerdo_sic_data': acuerdo
+            }
+        except Exception:
+            try:
+                db.session.rollback()
+            except Exception:
+                pass
+            return {
+                'acuerdo_sic_firmado': False,
+                'acuerdo_sic_data': None
+            }
+
     @app.before_request
     def enforce_open_shift_for_vendedor():
         from flask import request, flash
@@ -578,7 +601,19 @@ def create_app():
             "ALTER TABLE warranties ADD COLUMN cliente_nombre_manual VARCHAR(150);",
             "ALTER TABLE warranties ADD COLUMN cliente_documento_manual VARCHAR(50);",
             "ALTER TABLE warranties ADD COLUMN cliente_telefono_manual VARCHAR(50);",
-            "ALTER TABLE users ADD COLUMN permisos_json TEXT;"
+            "ALTER TABLE users ADD COLUMN permisos_json TEXT;",
+            "ALTER TABLE sale_details ADD COLUMN es_servicio BOOLEAN DEFAULT FALSE;",
+            "ALTER TABLE sale_details ADD COLUMN service_catalog_id INTEGER REFERENCES support_service_catalog(id) ON DELETE SET NULL;",
+            "ALTER TABLE sale_details ADD COLUMN technical_service_id INTEGER REFERENCES technical_services(id) ON DELETE SET NULL;",
+            "ALTER TABLE technical_services ADD COLUMN service_catalog_id INTEGER REFERENCES support_service_catalog(id) ON DELETE SET NULL;",
+            "ALTER TABLE technical_services ADD COLUMN sale_id INTEGER REFERENCES sales(id) ON DELETE SET NULL;",
+            "ALTER TABLE technical_services ADD COLUMN cliente_nombre VARCHAR(150);",
+            "ALTER TABLE technical_services ADD COLUMN cliente_documento VARCHAR(50);",
+            "ALTER TABLE technical_services ADD COLUMN cliente_telefono VARCHAR(50);",
+            "ALTER TABLE technical_services ADD COLUMN capacidad VARCHAR(50);",
+            "ALTER TABLE technical_services ADD COLUMN precio_cliente NUMERIC(12, 2) DEFAULT 0.00;",
+            "ALTER TABLE warranties ADD COLUMN estado_equipo_recibido VARCHAR(30) DEFAULT 'PENDIENTE';",
+            "ALTER TABLE warranties ADD COLUMN reingresado_product_id INTEGER REFERENCES products(id) ON DELETE SET NULL;"
         ]
         for q in queries:
             try:

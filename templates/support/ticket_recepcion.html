@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Orden de Recepción Soporte #{{ servicio.id }} - LifeStore</title>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #FFFFFF;
+            margin: 0;
+            padding: 25px;
+            display: flex;
+            justify-content: center;
+            font-family: 'Roboto Mono', monospace, sans-serif;
+        }
+        .ticket {
+            background-color: #FFFFFF;
+            width: 100%;
+            max-width: 380px;
+            padding: 22px 18px;
+            border: 1px solid #E5E7EB;
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.04);
+            color: #1A1A1A;
+            box-sizing: border-box;
+        }
+        .header {
+            text-align: center;
+            border-bottom: 2px dashed #1A1A1A;
+            padding-bottom: 12px;
+            margin-bottom: 14px;
+        }
+        .section-box {
+            border-bottom: 1px dashed #1A1A1A;
+            padding: 8px 0;
+            margin-bottom: 8px;
+            font-size: 0.78rem;
+            line-height: 1.45;
+        }
+        .section-title {
+            font-weight: 700;
+            text-transform: uppercase;
+            font-size: 0.72rem;
+            margin-bottom: 4px;
+            letter-spacing: 0.05em;
+        }
+        .total-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 1.08rem;
+            font-weight: 800;
+            padding: 8px 10px;
+            border: 2px solid #1A1A1A;
+            border-radius: 6px;
+            margin: 10px 0;
+        }
+        .firma-line {
+            margin-top: 32px;
+            border-top: 1px solid #1A1A1A;
+            text-align: center;
+            padding-top: 4px;
+            font-size: 0.74rem;
+        }
+        .btn-print {
+            display: block;
+            width: 100%;
+            padding: 12px;
+            background-color: #1A1A1A;
+            color: #FFFFFF;
+            border: 2px solid #1A1A1A;
+            font-size: 0.95rem;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 10px;
+            font-family: inherit;
+            text-decoration: none;
+            text-align: center;
+            box-sizing: border-box;
+        }
+        @media print {
+            @page { size: 80mm auto; margin: 0; }
+            body { padding: 0 !important; display: block !important; color: #000000 !important; }
+            .ticket { box-shadow: none !important; border: none !important; width: 80mm !important; padding: 6px 8px !important; margin: 0 auto !important; }
+            .d-print-none { display: none !important; }
+        }
+    </style>
+</head>
+<body>
+    {% set sede = servicio.branch %}
+    <div class="ticket">
+        <div class="header">
+            <div style="margin-bottom: 6px; display: flex; justify-content: center;">
+                {% if sede and sede.logo_url %}
+                <img src="{{ sede.logo_url }}" alt="{{ sede.nombre_comercial or sede.nombre }}"
+                     style="max-height: 48px; max-width: 160px; object-fit: contain; filter: grayscale(100%) contrast(140%);">
+                {% else %}
+                <img src="{{ url_for('static', filename='img/lifestore_logo_print.png') }}" alt="LifeStore"
+                     style="max-height: 48px; max-width: 160px; object-fit: contain; filter: grayscale(100%) contrast(150%);">
+                {% endif %}
+            </div>
+            <div style="font-size: 1.05rem; font-weight: 800; text-transform: uppercase;">
+                {{ (sede.nombre_comercial or sede.nombre or 'LIFESTORE')|upper }}
+            </div>
+            <div style="font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em;">
+                ORDEN DE RECEPCIÓN · SOPORTE TÉCNICO
+            </div>
+            <div style="font-size: 0.72rem; margin-top: 2px;">
+                NIT: {{ sede.nit if (sede and sede.nit) else '1013679035-0' }}
+            </div>
+            {% if sede and sede.direccion %}
+            <div style="font-size: 0.7rem;">{{ sede.direccion }}</div>
+            {% endif %}
+            {% if sede and sede.telefono %}
+            <div style="font-size: 0.7rem;">Tel: {{ sede.telefono }}</div>
+            {% endif %}
+        </div>
+
+        <div class="section-box">
+            <div style="display: flex; justify-content: space-between;">
+                <span><strong>Orden N°:</strong> #{{ "%05d"|format(servicio.id) }}</span>
+                <span><strong>Sede:</strong> {{ sede.nombre if sede else 'Principal' }}</span>
+            </div>
+            <div><strong>Fecha Ingreso:</strong> {{ servicio.fecha_ingreso.strftime('%d/%m/%Y %I:%M %p') }}</div>
+            {% if servicio.fecha_estimada %}
+            <div><strong>Entrega Estimada:</strong> {{ servicio.fecha_estimada.strftime('%d/%m/%Y') }}</div>
+            {% endif %}
+            {% if servicio.asesor %}
+            <div><strong>Recibido por (Asesor):</strong> {{ servicio.asesor.nombre }}</div>
+            {% else %}
+            <div><strong>Recibido por:</strong> {{ servicio.created_by.nombre if servicio.created_by else 'Tienda' }}</div>
+            {% endif %}
+        </div>
+
+        <div class="section-box">
+            <div class="section-title">Datos del Cliente</div>
+            {% set c_nom = servicio.cliente_nombre or (servicio.garantia.cliente_nombre_display if servicio.garantia else 'Cliente Mostrador') %}
+            {% set c_doc = servicio.cliente_documento or (servicio.garantia.cliente_documento_display if servicio.garantia else '') %}
+            {% set c_tel = servicio.cliente_telefono or (servicio.garantia.cliente_telefono_display if servicio.garantia else '') %}
+            <div><strong>Nombre:</strong> {{ c_nom }}</div>
+            {% if c_doc %}<div><strong>Documento:</strong> {{ c_doc }}</div>{% endif %}
+            {% if c_tel %}<div><strong>Teléfono:</strong> {{ c_tel }}</div>{% endif %}
+        </div>
+
+        <div class="section-box">
+            <div class="section-title">Equipo Recibido</div>
+            <div><strong>Equipo:</strong> {{ servicio.marca or '' }} {{ servicio.modelo or 'Dispositivo' }}</div>
+            {% if servicio.capacidad %}<div><strong>Capacidad:</strong> {{ servicio.capacidad }}</div>{% endif %}
+            {% if servicio.color %}<div><strong>Color:</strong> {{ servicio.color }}</div>{% endif %}
+            <div><strong>IMEI / Serial:</strong> {{ servicio.imei or 'No suministrado / Sin IMEI legible' }}</div>
+        </div>
+
+        <div class="section-box">
+            <div class="section-title">Diagnóstico / Servicio Solicitado</div>
+            <div><strong>Servicio:</strong> {{ servicio.tipo_arreglo }}</div>
+            <div style="margin-top: 3px;"><strong>Falla / Observación:</strong> {{ servicio.motivo_falla }}</div>
+        </div>
+
+        {% if servicio.precio_cliente and servicio.precio_cliente > 0 %}
+        <div class="total-row">
+            <span>VALOR ESTIMADO:</span>
+            <span>${{ servicio.precio_cliente|cop }}</span>
+        </div>
+        {% else %}
+        <div class="total-row">
+            <span>VALOR ESTIMADO:</span>
+            <span>POR CONFIRMAR</span>
+        </div>
+        {% endif %}
+
+        <div style="font-size: 0.68rem; text-align: justify; line-height: 1.3; margin-top: 8px;">
+            <strong>Condiciones de Custodia en Taller:</strong>
+            El cliente declara que el equipo entregado es de procedencia lícita y no tiene reporte por pérdida o hurto.
+            La tienda no se hace responsable por pérdida de información, SIM cards o memorias no declaradas al ingreso;
+            se recomienda realizar copia de seguridad previa. Equipos encendidos con fallas previas de humedad, golpes o
+            placa pueden presentar cambios durante su revisión técnica. Presentar esta tirilla al reclamar el equipo.
+        </div>
+
+        <div class="firma-line">
+            Firma Cliente / Propietario<br>
+            <small>Acepto condiciones de ingreso a taller</small>
+        </div>
+
+        <div class="d-print-none" style="margin-top: 16px;">
+            <button type="button" class="btn-print" onclick="window.print()">
+                [ IMPRIMIR TIRILLA ]
+            </button>
+            {% if c_tel %}
+            {% set phone = c_tel|replace(' ', '')|replace('-', '')|replace('+', '') %}
+            {% if not phone.startswith('57') and phone|length == 10 %}{% set phone = '57' ~ phone %}{% endif %}
+            {% set wa_msg = "Hola " ~ c_nom ~ "! Confirmamos la recepción de tu equipo " ~ (servicio.marca or '') ~ " " ~ (servicio.modelo or '') ~ " en Soporte Técnico (Orden #" ~ servicio.id ~ "). Servicio: " ~ servicio.tipo_arreglo ~ "." %}
+            <a href="https://wa.me/{{ phone }}?text={{ wa_msg|urlencode }}" target="_blank" class="btn-print" style="background-color: #25D366; border-color: #25D366;">
+                [ NOTIFICAR POR WHATSAPP ]
+            </a>
+            {% endif %}
+            <a href="{{ url_for('support_bp.index') }}" class="btn-print" style="background-color: #475569; border-color: #475569;">
+                [ VOLVER A SOPORTE ]
+            </a>
+        </div>
+    </div>
+
+    <script>
+        window.onload = function() {
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('autoprint') !== '0') {
+                setTimeout(() => { window.print(); }, 450);
+            }
+        };
+    </script>
+</body>
+</html>
