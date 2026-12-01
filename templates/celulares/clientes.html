@@ -248,8 +248,9 @@
                                     {% if lote.estado == 'activo' %}
                                     <form method="POST" action="{{ url_for('celulares_bp.revertir_lote_clientes', batch_id=lote.id) }}"
                                           class="d-inline"
-                                          onsubmit="return confirmarReversionLote({{ lote.id }}, {{ lote.total_insertados }}, '{{ lote.archivo|e }}');">
+                                          onsubmit="return confirmarReversionLote(this, {{ lote.id }}, {{ lote.total_insertados }}, '{{ lote.archivo|e }}');">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <input type="hidden" name="token_secreto" value="">
                                         <button type="submit" class="btn btn-sm btn-danger rounded-pill px-3 fw-semibold">
                                             <i class="fa-solid fa-rotate-left me-1"></i> Revertir lote
                                         </button>
@@ -422,18 +423,20 @@
         cargarPaginaClientes(1);
     }
 
-    function confirmarReversionLote(loteId, cantidad, archivo) {
+    function confirmarReversionLote(formEl, loteId, cantidad, archivo) {
         const paso1 = confirm(
             `¿Deseas revertir el Lote #${loteId} (${archivo})?\n\n` +
             `Se eliminarán únicamente los ${cantidad} clientes importados en este lote. ` +
             `No afectará ventas ni clientes facturados en Caja.`
         );
         if (!paso1) return false;
-        const confirmTxt = prompt(`SEGUNDA CONFIRMACIÓN DE SEGURIDAD:\nIngresa el PIN de seguridad (1234) para confirmar la eliminación del Lote #${loteId}:`);
-        if (confirmTxt === null || confirmTxt.trim() !== '1234') {
-            alert('PIN incorrecto. Reversión cancelada.');
+        const pinIngresado = prompt(`SEGUNDA CONFIRMACIÓN DE SEGURIDAD:\nIngresa el PIN de seguridad para confirmar la eliminación del Lote #${loteId}:`);
+        if (pinIngresado === null || pinIngresado.trim() === '') {
+            alert('Debes ingresar el PIN de seguridad para ejecutar la reversión.');
             return false;
         }
+        const hiddenPin = formEl.querySelector('input[name="token_secreto"]');
+        if (hiddenPin) hiddenPin.value = pinIngresado.trim();
         return true;
     }
 

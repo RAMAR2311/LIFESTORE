@@ -1252,6 +1252,12 @@ def importar_clientes_csv():
 @login_required
 @admin_required
 def revertir_lote_clientes(batch_id):
+    token_esperado = os.environ.get('DELETE_TOKEN', '1234').strip()
+    token_recibido = request.form.get('token_secreto', '').strip()
+    if not token_recibido or token_recibido != token_esperado:
+        flash('⚠️ PIN de seguridad incorrecto. Reversión masiva rechazada.', 'danger')
+        return redirect(url_for('celulares_bp.clientes'))
+
     lote = ClientImportBatch.query.get_or_404(batch_id)
     if lote.estado == 'revertido':
         flash(f'El Lote #{lote.id} ya había sido revertido anteriormente.', 'warning')
