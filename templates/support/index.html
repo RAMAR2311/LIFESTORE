@@ -480,14 +480,23 @@
                     </div>
 
                     <!-- Costo Interno vs Cobro al Cliente + Conversión de Ganancia -->
+                    {% if s.origen == 'RETOMA' %}
+                    <div class="alert alert-warning py-2 px-3 small mb-2 border-0 bg-warning bg-opacity-10 text-dark">
+                        <i class="fa-solid fa-recycle text-warning me-1"></i>
+                        <strong>Equipo de Retoma:</strong> Ingresa aquí el costo de la reparación (sobrecosto) y cambia el estado a <strong>Reparado (Listo)</strong> para enviarlo de vuelta a <strong>Retomas</strong> y pasarlo al inventario de un Local o Bodega.
+                    </div>
+                    {% endif %}
                     <div class="row g-2 mb-3">
-                        <div class="col-6">
-                            <label class="form-label small fw-bold text-muted">Costo del Servicio ($)</label>
+                        <div class="{% if s.origen == 'RETOMA' %}col-12{% else %}col-6{% endif %}">
+                            <label class="form-label small fw-bold text-muted">
+                                {% if s.origen == 'RETOMA' %}Costo del Arreglo / Sobrecosto ($){% else %}Costo del Servicio ($){% endif %}
+                            </label>
                             <div class="input-group input-group-sm">
                                 <span class="input-group-text">$</span>
-                                <input type="number" step="1000" min="0" id="edit_{{ s.id }}_costo" name="costo_reparacion" class="form-control" value="{{ (s.costo_reparacion or 0)|int }}" oninput="recalcularRentabilidad('edit_{{ s.id }}')">
+                                <input type="number" step="1000" min="0" id="edit_{{ s.id }}_costo" name="costo_reparacion" class="form-control fw-bold" value="{{ (s.costo_reparacion or 0)|int }}" oninput="recalcularRentabilidad('edit_{{ s.id }}')">
                             </div>
                         </div>
+                        {% if s.origen != 'RETOMA' %}
                         <div class="col-6">
                             <label class="form-label small fw-bold text-primary">Precio al Cliente ($)</label>
                             <div class="input-group input-group-sm">
@@ -501,6 +510,7 @@
                                 <span class="fw-bold text-success">+$0 (0%)</span>
                             </div>
                         </div>
+                        {% endif %}
                     </div>
 
                     <!-- Diagnóstico Técnico -->
@@ -517,7 +527,7 @@
                 </div>
                 <div class="modal-footer border-top py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div class="d-flex gap-1">
-                        {% if not s.sale_id %}
+                        {% if not s.sale_id and s.origen != 'RETOMA' %}
                         <a href="{{ url_for('sales_bp.caja_visual', support_id=s.id) }}" class="btn btn-success rounded-pill btn-sm px-3 fw-bold">
                             <i class="fa-solid fa-cash-register me-1"></i> Ir a Facturar
                         </a>

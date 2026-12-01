@@ -350,7 +350,7 @@
                         celulares.
                     </div>
                     <div class="row g-3 mb-3">
-                        <div class="col-md-7">
+                        <div class="col-12">
                             <label class="form-label fw-bold">Nombre Definitivo (Visible en Venta) <span
                                     class="text-danger">*</span></label>
                             {% set clean_m = (r.marca or '').strip() %}
@@ -360,8 +360,25 @@
                             <input type="text" name="nombre_definitivo" class="form-control bg-light"
                                 value="{{ default_name }}" required>
                         </div>
+                        <div class="col-md-7">
+                            <label class="form-label fw-bold">
+                                <i class="fa-solid fa-warehouse text-primary me-1"></i> Local o Bodega de Destino <span
+                                    class="text-danger">*</span>
+                            </label>
+                            <select name="branch_id" class="form-select bg-light fw-semibold" required>
+                                {% if sucursales_disponibles %}
+                                {% for br in sucursales_disponibles %}
+                                <option value="{{ br.id }}" {% if r.branch_id == br.id %}selected{% endif %}>
+                                    {{ br.nombre }} ({{ 'Bodega' if br.tipo == 'bodega' else 'Local' }})
+                                </option>
+                                {% endfor %}
+                                {% else %}
+                                <option value="{{ r.branch_id or 1 }}">{{ r.branch.nombre if r.branch else 'Principal' }}</option>
+                                {% endif %}
+                            </select>
+                        </div>
                         <div class="col-md-5">
-                            <label class="form-label fw-bold">Inventario / Ubicación <span
+                            <label class="form-label fw-bold">Ubicación / Estante <span
                                     class="text-danger">*</span></label>
                             <input type="text" name="inventario" class="form-control bg-light" value="PRINCIPAL"
                                 placeholder="Ej: PRINCIPAL, VITRINA, BODEGA" required>
@@ -387,7 +404,7 @@
                             <input type="text" class="form-control bg-light" value="${{ r.valor_retoma|cop }}" readonly>
                         </div>
                         <div class="col-md-4">
-                            <label class="form-label fw-bold">Arreglos / Soporte</label>
+                            <label class="form-label fw-bold" title="Sobrecosto por arreglos en taller o repuestos">Arreglos / Sobrecosto</label>
                             <input type="text" id="retoma_arreglos_{{ r.id }}" name="arreglos"
                                 class="form-control bg-light format-price"
                                 value="{{ r.arreglos|int if r.arreglos else 0 }}" data-id="{{ r.id }}"
@@ -842,7 +859,8 @@
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form method="POST" action="{{ url_for('retomas_bp.enviar_soporte_lote') }}">
+            <form method="POST" action="{{ url_for('retomas_bp.enviar_soporte_lote') }}"
+                onsubmit="const btn=this.querySelector('button[type=submit]'); if(btn){btn.disabled=true; btn.innerHTML='<i class=\'fa-solid fa-spinner fa-spin me-1\'></i> Enviando...';}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="selected_ids" id="soporte_retomas_selected_ids" value="">
                 <div class="modal-body p-4">

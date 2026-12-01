@@ -671,17 +671,40 @@ def actualizar_estado(id):
                 servicio.retoma_id = ret.id
 
         if ret:
+            ahora_bog = obtener_hora_bogota()
+            # Cerrar órdenes duplicadas huérfanas (EN_REVISION en $0 sin solución) del mismo equipo de retoma
+            duplicadas = TechnicalService.query.filter(
+                TechnicalService.retoma_id == ret.id,
+                TechnicalService.id != servicio.id,
+                TechnicalService.estado == 'EN_REVISION'
+            ).all()
+            for dup in duplicadas:
+                if (dup.costo_reparacion or 0) == 0 and (dup.precio_cliente or 0) == 0 and not (dup.solucion_aplicada or '').strip():
+                    dup.estado = 'ENTREGADO'
+                    dup.fecha_salida = ahora_bog
+                    dup.resolved_by_id = current_user.id
+                    dup.diagnostico_tecnico = f"Orden duplicada cerrada automáticamente al finalizar servicio #{servicio.id}."
+
+            db.session.flush()
+
             if nuevo_estado in ['REPARADO', 'ENTREGADO']:
-                ret.estado = 'en_evaluacion'
                 costo_rep_dec = Decimal(str(servicio.costo_reparacion or 0.0))
-                ret.arreglos = costo_rep_dec
+                servicios_finalizados = TechnicalService.query.filter(
+                    TechnicalService.retoma_id == ret.id,
+                    TechnicalService.estado.in_(['REPARADO', 'ENTREGADO'])
+                ).all()
+                total_arreglos = sum((Decimal(str(s_f.costo_reparacion or 0.0)) for s_f in servicios_finalizados), Decimal('0.00'))
+                ret.arreglos = total_arreglos
+                if not ret.soporte_activo and ret.estado != 'aprobado':
+                    ret.estado = 'en_evaluacion'
                 if ret.producto_generado:
-                    ret.producto_generado.precio_costo = ret.valor_retoma + costo_rep_dec
+                    ret.producto_generado.precio_costo = ret.valor_retoma + total_arreglos
                 taller_n = servicio.technician.nombre if servicio.technician else 'Taller Técnico'
                 fecha_hoy_str = datetime.now().strftime('%d/%m/%Y')
-                ret.observaciones = f"[{nuevo_estado} EN TALLER {fecha_hoy_str}]: Retornó de {taller_n}. Costo reparación cargado a arreglos: ${costo_rep_dec:,.0f} | Solución: {solucion or 'Listo para inventario'}. " + (ret.observaciones or '')
+                ret.observaciones = f"[{nuevo_estado} EN TALLER {fecha_hoy_str}]: Retornó de {taller_n}. Costo reparación: ${costo_rep_dec:,.0f} (Total arreglos: ${total_arreglos:,.0f}) | Solución: {solucion or 'Listo para inventario'}. " + (ret.observaciones or '')
             elif nuevo_estado == 'NO_REPARABLE':
-                ret.estado = 'en_evaluacion'
+                if not ret.soporte_activo and ret.estado != 'aprobado':
+                    ret.estado = 'en_evaluacion'
                 ret.observaciones = f"[SOPORTE NO REPARABLE {datetime.now().strftime('%d/%m/%Y')}]: {solucion or diagnostico or 'Falla grave irreparable'}. " + (ret.observaciones or '')
 
     db.session.commit()

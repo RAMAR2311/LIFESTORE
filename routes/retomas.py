@@ -284,35 +284,40 @@ def aprobar_retoma(id):
     arreglos = request.form.get('arreglos', '0')
     bateria_input = request.form.get('bateria', retoma.bateria or '').strip()
     inventario_input = request.form.get('inventario', '').strip() or 'PRINCIPAL'
-    
+    branch_id_form = request.form.get('branch_id', type=int)
+
     if not nombre_definitivo or not precio_sugerido:
         flash('Faltan datos obligatorios para crear el producto.', 'danger')
         return redirect(url_for('retomas_bp.cuarentena'))
 
-    try:
-        arreglos_val = Decimal(arreglos)
-    except:
-        arreglos_val = Decimal('0')
+    def _to_dec(raw_val, default='0'):
+        clean = re.sub(r'[^\d]', '', str(raw_val or ''))
+        return Decimal(clean) if clean else Decimal(default)
+
+    arreglos_val = _to_dec(arreglos, '0')
+    precio_min_dec = _to_dec(precio_minimo, '0')
+    precio_sug_dec = _to_dec(precio_sugerido, '0')
 
     # Guardar costo de arreglos y nueva batería en la retoma
     retoma.arreglos = arreglos_val
     if bateria_input:
         retoma.bateria = bateria_input
 
-    # Determinar la sucursal de destino para la retoma
-    target_branch_id = retoma.branch_id
-    if not target_branch_id:
-        target_branch_id = current_user.branch_id or 1
-    
     from models import Branch, StockAdjustment
     from services.stock_service import get_or_create_branch_stock, sync_global_product_stock
 
-    branch_obj = Branch.query.get(target_branch_id)
+    # Determinar la sucursal o bodega de destino para la retoma
+    branch_obj = Branch.query.filter_by(id=branch_id_form, activa=True).first() if branch_id_form else None
+    if branch_obj:
+        target_branch_id = branch_obj.id
+    else:
+        target_branch_id = retoma.branch_id or current_user.branch_id or 1
+        branch_obj = Branch.query.get(target_branch_id)
+
+    retoma.branch_id = target_branch_id
     branch_nom = branch_obj.nombre if branch_obj else 'Principal'
 
     costo_total_retoma = retoma.valor_retoma + arreglos_val
-    precio_min_dec = Decimal(precio_minimo)
-    precio_sug_dec = Decimal(precio_sugerido)
 
     imei1_val = (retoma.imei1 or '').strip()
     imei2_val = (retoma.imei2 or '').strip() or None
@@ -572,8 +577,14 @@ def enviar_soporte_lote():
     retomas_list = Retoma.query.filter(Retoma.id.in_(ids)).all()
 
     enviados = 0
+    omitidos = 0
     try:
         for r in retomas_list:
+            # Evitar duplicar órdenes activas para un equipo que ya está en taller o aprobado
+            if r.estado in ('aprobado', 'en_soporte') or r.soporte_activo:
+                omitidos += 1
+                continue
+
             r_branch_id = r.branch_id or user_branch_default
 
             servicio = TechnicalService(
@@ -598,17 +609,24 @@ def enviar_soporte_lote():
             r.observaciones = f"[EN TALLER / SOPORTE TÉCNICO]: {motivo_falla} | Falla: {tipo_arreglo}. " + (r.observaciones or '')
             enviados += 1
 
-        db.session.commit()
+        if enviados > 0:
+            db.session.commit()
 
-        AuditLog.registrar(
-            action='ENVIO_SOPORTE_RETOMAS_LOTE',
-            user_id=current_user.id,
-            motivo=f'Envío en lote de {enviados} retomas a soporte técnico ({tipo_arreglo})',
-            target_id=None,
-            target_type='TECHNICAL_SERVICE_BATCH'
-        )
+            AuditLog.registrar(
+                action='ENVIO_SOPORTE_RETOMAS_LOTE',
+                user_id=current_user.id,
+                motivo=f'Envío en lote de {enviados} retomas a soporte técnico ({tipo_arreglo})',
+                target_id=None,
+                target_type='TECHNICAL_SERVICE_BATCH'
+            )
+            db.session.commit()
 
-        flash(f'¡Éxito! Se enviaron {enviados} equipos de retoma a Soporte Técnico.', 'success')
+            msg = f'¡Éxito! Se enviaron {enviados} equipo(s) de retoma a Soporte Técnico.'
+            if omitidos:
+                msg += f' Se omitieron {omitidos} porque ya estaban en taller o aprobados.'
+            flash(msg, 'success')
+        else:
+            flash('Los equipos seleccionados ya se encuentran en Soporte Técnico o ya fueron aprobados.', 'warning')
     except Exception as e:
         db.session.rollback()
         flash(f'Error al enviar retomas a soporte: {str(e)}', 'danger')
