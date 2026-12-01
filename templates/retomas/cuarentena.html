@@ -8,61 +8,6 @@
     </button>
 </div>
 
-<!-- Tabla / Resumen de Ubicación de Retomas por Local -->
-{% if resumen_por_local is defined and resumen_por_local %}
-<div class="card border-0 shadow-sm rounded-4 p-3 mb-3 bg-white">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-        <span class="small fw-bolder text-uppercase text-muted">
-            <i class="fa-solid fa-location-dot text-primary me-1"></i> Distribución de Retomas por Local / Sede:
-        </span>
-        {% if active_b_filter %}
-        <a href="{{ url_for('retomas_bp.cuarentena', branch_id='all', q=q) }}" class="btn btn-xs btn-outline-secondary rounded-pill px-3 py-0.5 fw-bold" style="font-size: 0.74rem;">
-            <i class="fa-solid fa-globe me-1"></i> Ver Todos los Locales
-        </a>
-        {% endif %}
-    </div>
-    <div class="table-responsive">
-        <table class="table table-sm table-bordered align-middle mb-0 text-center" style="font-size: 0.82rem;">
-            <thead class="table-light text-uppercase" style="font-size: 0.72rem;">
-                <tr>
-                    <th class="text-start ps-3">Local / Sede</th>
-                    <th>Total Retomas</th>
-                    <th>En Revisión / Cuarentena</th>
-                    <th>Aprobadas en Inventario</th>
-                    <th class="text-end pe-3">Valor Total Retomas</th>
-                    <th>Filtrar</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for loc in resumen_por_local if loc.cantidad > 0 or active_b_filter == loc.id %}
-                <tr class="{% if active_b_filter == loc.id %}table-primary fw-bold{% endif %}">
-                    <td class="text-start ps-3 fw-bold text-dark">
-                        <i class="fa-solid fa-store text-primary me-1"></i> {{ loc.nombre }}
-                        <span class="badge bg-light text-secondary border font-mono ms-1" style="font-size: 0.65rem;">{{ loc.codigo }}</span>
-                    </td>
-                    <td><span class="badge bg-dark text-white rounded-pill px-2.5">{{ loc.cantidad }}</span></td>
-                    <td><span class="badge bg-warning bg-opacity-20 text-dark border border-warning rounded-pill px-2.5">{{ loc.en_evaluacion }}</span></td>
-                    <td><span class="badge bg-success bg-opacity-10 text-success border border-success rounded-pill px-2.5">{{ loc.aprobadas }}</span></td>
-                    <td class="text-end pe-3 fw-bold text-success font-mono">${{ loc.valor_total|cop|replace(',', '.') }}</td>
-                    <td>
-                        {% if active_b_filter == loc.id %}
-                        <a href="{{ url_for('retomas_bp.cuarentena', branch_id='all', q=q) }}" class="btn btn-xs btn-dark rounded-pill px-2.5 py-0.5 fw-bold" style="font-size: 0.72rem;">
-                            Quitar filtro
-                        </a>
-                        {% else %}
-                        <a href="{{ url_for('retomas_bp.cuarentena', branch_id=loc.id, q=q) }}" class="btn btn-xs btn-outline-primary rounded-pill px-2.5 py-0.5 fw-bold" style="font-size: 0.72rem;">
-                            Ver Local
-                        </a>
-                        {% endif %}
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
-{% endif %}
-
 <!-- Barra de Búsqueda y Filtro Rápido por Local -->
 <form method="GET" action="{{ url_for('retomas_bp.cuarentena') }}" id="filtroForm" class="mb-3 d-flex flex-wrap gap-2 align-items-center">
     <div class="input-group shadow-sm" style="max-width: 440px;">
