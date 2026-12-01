@@ -11,14 +11,16 @@
         <h2 class="fw-bold m-0 text-brand-black"><i class="fa-solid fa-user-circle text-brand-blue me-2"></i>{{ cliente.nombre }}</h2>
         <span class="text-muted small">
             <i class="fa-regular fa-id-card me-1"></i> CC: {{ cliente.documento }} &nbsp;·&nbsp; 
-            <i class="fa-solid fa-phone me-1"></i>{{ cliente.telefono }}
+            <i class="fa-solid fa-phone me-1"></i>{{ cliente.telefono or '—' }}
             {% if cliente.email %} &nbsp;·&nbsp; <i class="fa-solid fa-envelope me-1"></i>{{ cliente.email }}{% endif %}
             {% if cliente.direccion %} &nbsp;·&nbsp; <i class="fa-solid fa-location-dot me-1"></i>{{ cliente.direccion }}{% endif %}
         </span>
     </div>
-    <a href="https://wa.me/57{{ cliente.telefono|replace(' ', '') }}" target="_blank" class="btn btn-outline-success rounded-pill px-3 ms-auto">
+    {% if cliente.telefono %}
+    <a href="https://wa.me/57{{ cliente.telefono|replace(' ', '')|replace('-', '') }}" target="_blank" class="btn btn-outline-success rounded-pill px-3 ms-auto">
         <i class="fa-brands fa-whatsapp me-1"></i> Contactar
     </a>
+    {% endif %}
 </div>
 
 <!-- Tarjetas resumen -->
@@ -31,13 +33,13 @@
     </div>
     <div class="col-md-4">
         <div class="card border-0 shadow-sm rounded-4 p-3 text-center">
-            <div class="fs-1 fw-bold text-success">${{ registros | sum(attribute='venta.monto_total') | cop }}</div>
+            <div class="fs-1 fw-bold text-success">${{ (registros | sum(attribute='venta.monto_total') if registros else 0) | cop }}</div>
             <div class="text-muted small">Total Gastado</div>
         </div>
     </div>
     <div class="col-md-4">
         <div class="card border-0 shadow-sm rounded-4 p-3 text-center">
-            <div class="fs-1 fw-bold text-dark">{{ registros[0].venta.fecha_venta.strftime('%d/%m/%Y') }}</div>
+            <div class="fs-1 fw-bold text-dark">{{ registros[0].venta.fecha_venta.strftime('%d/%m/%Y') if (registros and registros[0].venta) else '—' }}</div>
             <div class="text-muted small">Última Compra</div>
         </div>
     </div>
@@ -136,7 +138,10 @@
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="5" class="text-center py-5 text-muted">No hay facturas registradas.</td>
+                    <td colspan="5" class="text-center py-5 text-muted">
+                        <i class="fa-regular fa-folder-open fs-3 d-block mb-2 opacity-50"></i>
+                        Sin ventas registradas en el sistema.
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>

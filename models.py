@@ -1812,6 +1812,44 @@ class ZenicDataAgreementAudit(db.Model):
             )
 
 
+class ClientImportBatch(db.Model):
+    """Registro de lotes de importación masiva de clientes históricos para trazabilidad y reversión."""
+    __tablename__ = 'client_import_batches'
+
+    id = db.Column(db.Integer, primary_key=True)
+    archivo = db.Column(db.String(255), nullable=False)
+    total_insertados = db.Column(db.Integer, nullable=False, default=0)
+    total_omitidos = db.Column(db.Integer, nullable=False, default=0)
+    estado = db.Column(db.String(20), nullable=False, default='activo')  # 'activo' o 'revertido'
+    usuario_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    fecha_creacion = db.Column(db.DateTime, default=obtener_hora_bogota, nullable=False)
+
+    usuario = db.relationship('User', foreign_keys=[usuario_id], lazy=True)
+
+    def __init__(self, **kwargs):
+        super(ClientImportBatch, self).__init__(**kwargs)
+
+
+class ClientDirectory(db.Model):
+    """Directorio maestro de clientes históricos importados sin requerir una venta asociada."""
+    __tablename__ = 'clients_directory'
+
+    id = db.Column(db.Integer, primary_key=True)
+    documento = db.Column(db.String(50), unique=True, nullable=False, index=True)
+    nombre = db.Column(db.String(150), nullable=False)
+    telefono = db.Column(db.String(50), nullable=True)
+    email = db.Column(db.String(120), nullable=True)
+    direccion = db.Column(db.String(200), nullable=True)
+    origen = db.Column(db.String(50), nullable=False, default='importacion')
+    import_batch_id = db.Column(db.Integer, db.ForeignKey('client_import_batches.id'), nullable=True, index=True)
+    fecha_registro = db.Column(db.DateTime, default=obtener_hora_bogota, nullable=False)
+
+    lote = db.relationship('ClientImportBatch', backref=db.backref('clientes', lazy=True))
+
+    def __init__(self, **kwargs):
+        super(ClientDirectory, self).__init__(**kwargs)
+
+
 
 
 

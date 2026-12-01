@@ -1,12 +1,20 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, current_app, send_file, session
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, current_app, send_file, session, abort
 from flask_login import login_required, current_user
 from sqlalchemy import or_
-from models import db, Product, Sale, SaleDetail, SalePayment, ProductVariant, ArqueoCaja, Maneo, StockAdjustment, Branch, BranchStock, AuditLog
+from models import (
+    db, Product, Sale, SaleDetail, SalePayment, ProductVariant, ArqueoCaja,
+    Maneo, StockAdjustment, Branch, BranchStock, AuditLog,
+    SaleClient, ClientDirectory, ClientImportBatch
+)
 from services.stock_service import get_or_create_branch_stock, sync_global_product_stock
 from decorators import admin_required
 from datetime import datetime
 import pytz
 import os
+import csv
+import io
+import math
+import unicodedata
 from werkzeug.utils import secure_filename
 from decimal import Decimal
 
@@ -883,56 +891,453 @@ def editar_precios_masivo():
     flash(f'¡Precios actualizados con éxito en {count} celular(es) de "{modelo_celular}" ({cap_desc})!', 'success')
     return redirect(url_for('celulares_bp.inventario', referencia=modelo_celular))
 
+def _norm_texto_cliente(valor):
+    texto = str(valor or '').strip().lower()
+    if not texto:
+        return ''
+    return ''.join(
+        ch for ch in unicodedata.normalize('NFD', texto)
+        if unicodedata.category(ch) != 'Mn'
+    )
+
+
+def _consultar_clientes_unificados(q='', page=1, per_page=50):
+    """
+    Unifica clientes de sale_clients (con prioridad) y clients_directory,
+    permite búsqueda en vivo por tokens (nombre, documento, teléfono, correo, dirección o modelo comprado)
+    y retorna una página ordenada de resultados.
+    """
+    page = max(1, int(page or 1))
+    per_page = max(1, min(200, int(per_page or 50)))
+    q_clean = (q or '').strip()
+    tokens = [t for t in _norm_texto_cliente(q_clean).split() if t]
+
+    # Mapa de modelos comprados por documento (para permitir búsqueda por modelo en todas las páginas)
+    modelos_por_doc = {}
+    if tokens:
+        rows_modelos = db.session.query(
+            SaleClient.documento,
+            Product.modelo_celular,
+            Product.nombre,
+            SaleDetail.nombre_manual
+        ).join(
+            Sale, Sale.id == SaleClient.sale_id
+        ).join(
+            SaleDetail, SaleDetail.sale_id == Sale.id
+        ).outerjoin(
+            Product, Product.id == SaleDetail.product_id
+        ).all()
+        for doc_m, mod_cel, prod_nom, nom_man in rows_modelos:
+            d_key = (doc_m or '').strip().lower()
+            if not d_key:
+                continue
+            partes = ' '.join(filter(None, [mod_cel, prod_nom, nom_man]))
+            if partes:
+                modelos_por_doc[d_key] = (modelos_por_doc.get(d_key, '') + ' ' + _norm_texto_cliente(partes)).strip()
+
+    # 1. SaleClient: tomar el registro más reciente por documento (prioridad)
+    subquery = db.session.query(
+        db.func.max(SaleClient.id).label('max_id')
+    ).group_by(SaleClient.documento).subquery()
+
+    sale_rows = db.session.query(
+        SaleClient.documento,
+        SaleClient.nombre,
+        SaleClient.telefono,
+        SaleClient.email,
+        SaleClient.direccion
+    ).filter(SaleClient.id == subquery.c.max_id).all()
+
+    clientes_map = {}
+    for doc, nom, tel, email, direc in sale_rows:
+        doc_clean = (doc or '').strip()
+        key = doc_clean.lower()
+        if not key or key in clientes_map:
+            continue
+        clientes_map[key] = {
+            'documento': doc_clean,
+            'nombre': (nom or '').strip(),
+            'telefono': (tel or '').strip() if tel and str(tel).strip().upper() != 'N/A' else '',
+            'email': (email or '').strip() or None,
+            'direccion': (direc or '').strip() or None,
+            'fuente': 'ventas',
+            'modelos': modelos_por_doc.get(key, '')
+        }
+    total_sale_clients = len(clientes_map)
+
+    # 2. ClientDirectory: agregar solo documentos que no existan en sale_clients
+    dir_rows = db.session.query(
+        ClientDirectory.documento,
+        ClientDirectory.nombre,
+        ClientDirectory.telefono,
+        ClientDirectory.email,
+        ClientDirectory.direccion
+    ).all()
+
+    total_directory_only = 0
+    for doc, nom, tel, email, direc in dir_rows:
+        doc_clean = (doc or '').strip()
+        key = doc_clean.lower()
+        if not key or key in clientes_map:
+            continue
+        total_directory_only += 1
+        clientes_map[key] = {
+            'documento': doc_clean,
+            'nombre': (nom or '').strip(),
+            'telefono': (tel or '').strip() if tel else '',
+            'email': (email or '').strip() or None,
+            'direccion': (direc or '').strip() or None,
+            'fuente': 'directorio',
+            'modelos': ''
+        }
+
+    todos = list(clientes_map.values())
+    if tokens:
+        filtrados = []
+        for c in todos:
+            haystack = _norm_texto_cliente(
+                f"{c['nombre']} {c['documento']} {c['telefono']} {c['email'] or ''} {c['direccion'] or ''} {c['modelos']}"
+            )
+            if all(tok in haystack for tok in tokens):
+                filtrados.append(c)
+        todos = filtrados
+
+    todos.sort(key=lambda c: _norm_texto_cliente(c['nombre']))
+
+    total = len(todos)
+    total_pages = max(1, math.ceil(total / per_page))
+    if page > total_pages:
+        page = total_pages
+    start = (page - 1) * per_page
+    items = todos[start:start + per_page]
+
+    return {
+        'items': items,
+        'total': total,
+        'page': page,
+        'per_page': per_page,
+        'total_pages': total_pages,
+        'has_prev': page > 1,
+        'has_next': page < total_pages,
+        'total_global': total_sale_clients + total_directory_only
+    }
+
+
 @celulares_bp.route('/clientes')
 @login_required
 def clientes():
     if current_user.rol not in ['admin', 'coordinador', 'vendedor']:
         abort(403)
-    from models import SaleClient
-    # Subconsulta para obtener el ID de registro más reciente para cada documento único
-    subquery = db.session.query(
-        db.func.max(SaleClient.id)
-    ).group_by(SaleClient.documento).subquery()
-    
-    # Obtener los clientes correspondientes a esos IDs ordenados por nombre
-    clientes_lista = SaleClient.query.filter(
-        SaleClient.id.in_(subquery)
-    ).order_by(SaleClient.nombre).all()
-    
-    return render_template('celulares/clientes.html', clientes=clientes_lista)
+    q = request.args.get('q', '').strip()
+    page = request.args.get('page', 1, type=int) or 1
+    res = _consultar_clientes_unificados(q=q, page=page, per_page=50)
+    lotes_importacion = ClientImportBatch.query.order_by(ClientImportBatch.fecha_creacion.desc()).limit(25).all()
+    return render_template(
+        'celulares/clientes.html',
+        clientes=res['items'],
+        paginacion=res,
+        q=q,
+        lotes_importacion=lotes_importacion
+    )
 
-@celulares_bp.route('/clientes/detalle/<documento>')
+
+@celulares_bp.route('/clientes/buscar-ajax')
+@login_required
+def buscar_clientes_ajax():
+    if current_user.rol not in ['admin', 'coordinador', 'vendedor']:
+        return jsonify({'error': 'Acceso denegado'}), 403
+    q = request.args.get('q', '').strip()
+    page = request.args.get('page', 1, type=int) or 1
+    res = _consultar_clientes_unificados(q=q, page=page, per_page=50)
+    items_json = []
+    for c in res['items']:
+        tel = c['telefono'] or ''
+        items_json.append({
+            'documento': c['documento'],
+            'nombre': c['nombre'],
+            'telefono': tel,
+            'email': c['email'] or '',
+            'direccion': c['direccion'] or '',
+            'fuente': c['fuente'],
+            'detalle_url': url_for('celulares_bp.detalle_cliente', documento=c['documento'])
+        })
+    return jsonify({
+        'items': items_json,
+        'total': res['total'],
+        'page': res['page'],
+        'per_page': res['per_page'],
+        'total_pages': res['total_pages'],
+        'has_prev': res['has_prev'],
+        'has_next': res['has_next'],
+        'total_global': res['total_global']
+    })
+
+
+@celulares_bp.route('/clientes/plantilla-csv')
+@login_required
+@admin_required
+def descargar_plantilla_clientes_csv():
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(['nombre', 'documento', 'telefono', 'email', 'direccion'])
+    writer.writerow(['Juan Carlos Pérez', '1020304050', '3001234567', 'cliente@correo.com', 'Cra 10 # 20-30'])
+    bytes_out = io.BytesIO(output.getvalue().encode('utf-8-sig'))
+    bytes_out.seek(0)
+    return send_file(
+        bytes_out,
+        mimetype='text/csv; charset=utf-8',
+        as_attachment=True,
+        download_name='plantilla_clientes_lifestore.csv'
+    )
+
+
+@celulares_bp.route('/clientes/importar', methods=['POST'])
+@login_required
+@admin_required
+def importar_clientes_csv():
+    archivo = request.files.get('archivo_csv')
+    if not archivo or not archivo.filename:
+        flash('Debes seleccionar un archivo CSV (UTF-8) para importar.', 'danger')
+        return redirect(url_for('celulares_bp.clientes'))
+
+    nombre_archivo = secure_filename(archivo.filename) or 'clientes_importados.csv'
+    if not nombre_archivo.lower().endswith('.csv'):
+        flash('El archivo debe tener extensión .csv (UTF-8).', 'danger')
+        return redirect(url_for('celulares_bp.clientes'))
+
+    raw_bytes = archivo.read()
+    if not raw_bytes:
+        flash('El archivo CSV está vacío.', 'warning')
+        return redirect(url_for('celulares_bp.clientes'))
+
+    texto = None
+    for enc in ('utf-8-sig', 'utf-8', 'latin-1'):
+        try:
+            texto = raw_bytes.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+
+    if texto is None:
+        flash('No se pudo leer la codificación del CSV. Guárdalo en formato CSV UTF-8.', 'danger')
+        return redirect(url_for('celulares_bp.clientes'))
+
+    # Detectar delimitador automáticamente (, o ;) manteniendo soporte estándar CSV
+    sample = texto[:4096]
+    delimiter = ';' if sample.count(';') > sample.count(',') else ','
+    reader = csv.DictReader(io.StringIO(texto), delimiter=delimiter)
+
+    if not reader.fieldnames:
+        flash('El CSV no contiene encabezados válidos.', 'danger')
+        return redirect(url_for('celulares_bp.clientes'))
+
+    # Normalizar encabezados y exigir las 5 columnas exactas requeridas
+    field_map = {str(col).strip().lower(): col for col in reader.fieldnames if col is not None}
+    columnas_req = {'nombre', 'documento', 'telefono', 'email', 'direccion'}
+    faltantes = sorted(columnas_req - set(field_map.keys()))
+    if faltantes:
+        flash(
+            f"Faltan columnas obligatorias en el CSV: {', '.join(faltantes)}. "
+            f"Columnas esperadas: nombre, documento, telefono, email, direccion.",
+            'danger'
+        )
+        return redirect(url_for('celulares_bp.clientes'))
+
+    # Precargar documentos existentes en sale_clients y clients_directory
+    docs_sale = {
+        str(r[0]).strip().lower()
+        for r in db.session.query(SaleClient.documento).distinct().all()
+        if r[0] and str(r[0]).strip()
+    }
+    docs_dir = {
+        str(r[0]).strip().lower()
+        for r in db.session.query(ClientDirectory.documento).distinct().all()
+        if r[0] and str(r[0]).strip()
+    }
+    docs_existentes_bd = docs_sale | docs_dir
+    docs_en_archivo = set()
+
+    filas_nuevas = []
+    total_omitidos = 0
+    errores_filas = []
+
+    for idx_fila, row in enumerate(reader, start=2):
+        doc_val = (row.get(field_map['documento']) or '').strip()
+        nom_val = (row.get(field_map['nombre']) or '').strip()
+        tel_raw = (row.get(field_map['telefono']) or '').strip()
+        email_raw = (row.get(field_map['email']) or '').strip()
+        dir_raw = (row.get(field_map['direccion']) or '').strip()
+
+        if not doc_val and not nom_val:
+            continue
+
+        if not doc_val or not nom_val:
+            errores_filas.append(f"Fila {idx_fila}: falta nombre o documento.")
+            continue
+
+        doc_val = doc_val[:50]
+        nom_val = nom_val[:150]
+        doc_key = doc_val.lower()
+
+        if doc_key in docs_existentes_bd or doc_key in docs_en_archivo:
+            total_omitidos += 1
+            continue
+
+        docs_en_archivo.add(doc_key)
+        filas_nuevas.append({
+            'documento': doc_val,
+            'nombre': nom_val,
+            'telefono': tel_raw[:50] if tel_raw else None,
+            'email': email_raw[:120] if email_raw else None,
+            'direccion': dir_raw[:200] if dir_raw else None
+        })
+
+    if not filas_nuevas and total_omitidos == 0:
+        msg_err = f" Errores: {' | '.join(errores_filas[:5])}" if errores_filas else ''
+        flash(f'No se encontraron filas válidas para importar.{msg_err}', 'warning')
+        return redirect(url_for('celulares_bp.clientes'))
+
+    try:
+        lote = ClientImportBatch(
+            archivo=nombre_archivo[:255],
+            total_insertados=len(filas_nuevas),
+            total_omitidos=total_omitidos,
+            estado='activo',
+            usuario_id=current_user.id
+        )
+        db.session.add(lote)
+        db.session.flush()
+
+        objetos = [
+            ClientDirectory(
+                documento=f['documento'],
+                nombre=f['nombre'],
+                telefono=f['telefono'],
+                email=f['email'],
+                direccion=f['direccion'],
+                origen='importacion',
+                import_batch_id=lote.id
+            )
+            for f in filas_nuevas
+        ]
+        if objetos:
+            db.session.add_all(objetos)
+
+        AuditLog.registrar(
+            action='IMPORTAR_CLIENTES_MASIVO',
+            user_id=current_user.id,
+            motivo=f"Importación CSV '{nombre_archivo}': {len(filas_nuevas)} insertados, {total_omitidos} omitidos (Lote #{lote.id})",
+            target_id=lote.id,
+            target_type='CLIENT_IMPORT_BATCH',
+            detalles=f"Errores de formato: {len(errores_filas)}"
+        )
+        db.session.commit()
+
+        resumen = (
+            f"✅ Lote #{lote.id} procesado ({nombre_archivo}): "
+            f"{len(filas_nuevas)} clientes importados, {total_omitidos} omitidos por ya existir."
+        )
+        if errores_filas:
+            muestra = ' | '.join(errores_filas[:3])
+            resumen += f" ⚠️ {len(errores_filas)} fila(s) con error: {muestra}"
+        flash(resumen, 'success')
+    except Exception as e:
+        db.session.rollback()
+        flash(f'Error al importar el lote (se revirtió automáticamente sin cambios): {str(e)}', 'danger')
+
+    return redirect(url_for('celulares_bp.clientes'))
+
+
+@celulares_bp.route('/clientes/importar/<int:batch_id>/revertir', methods=['POST'])
+@login_required
+@admin_required
+def revertir_lote_clientes(batch_id):
+    lote = ClientImportBatch.query.get_or_404(batch_id)
+    if lote.estado == 'revertido':
+        flash(f'El Lote #{lote.id} ya había sido revertido anteriormente.', 'warning')
+        return redirect(url_for('celulares_bp.clientes'))
+
+    try:
+        eliminados = ClientDirectory.query.filter_by(import_batch_id=lote.id).delete(synchronize_session=False)
+        lote.estado = 'revertido'
+        AuditLog.registrar(
+            action='REVERTIR_LOTE_CLIENTES',
+            user_id=current_user.id,
+            motivo=f"Reversión masiva del Lote #{lote.id} ({lote.archivo}): {eliminados} clientes eliminados de clients_directory",
+            target_id=lote.id,
+            target_type='CLIENT_IMPORT_BATCH'
+        )
+        db.session.commit()
+        flash(
+            f"🔄 Lote #{lote.id} ({lote.archivo}) revertido exitosamente: "
+            f"se eliminaron {eliminados} registros importados sin tocar ventas ni otros lotes.",
+            'success'
+        )
+    except Exception as e:
+        db.session.rollback()
+        flash(f'Error al revertir el Lote #{lote.id}: {str(e)}', 'danger')
+
+    return redirect(url_for('celulares_bp.clientes'))
+
+
+@celulares_bp.route('/clientes/detalle/<path:documento>')
 @login_required
 def detalle_cliente(documento):
     if current_user.rol not in ['admin', 'coordinador', 'vendedor']:
         abort(403)
-    from models import SaleClient
-    # Obtener todas las compras asociadas a este documento
-    registros = SaleClient.query.filter_by(documento=documento).order_by(SaleClient.id.desc()).all()
-    if not registros:
+    doc_clean = (documento or '').strip()
+    registros = SaleClient.query.filter_by(documento=doc_clean).order_by(SaleClient.id.desc()).all()
+    if registros:
+        cliente_info = registros[0]
+        return render_template(
+            'celulares/detalle_cliente.html',
+            cliente=cliente_info,
+            registros=registros,
+            solo_directorio=False
+        )
+
+    cliente_dir = ClientDirectory.query.filter_by(documento=doc_clean).first()
+    if not cliente_dir:
         flash('Cliente no encontrado.', 'warning')
         return redirect(url_for('celulares_bp.clientes'))
-    cliente_info = registros[0]
-    return render_template('celulares/detalle_cliente.html',
-                           cliente=cliente_info,
-                           registros=registros)
+
+    return render_template(
+        'celulares/detalle_cliente.html',
+        cliente=cliente_dir,
+        registros=[],
+        solo_directorio=True
+    )
+
 
 @celulares_bp.route('/api/cliente/buscar')
 @login_required
 def api_buscar_cliente():
-    from models import SaleClient
     documento = request.args.get('documento', '').strip()
     if not documento:
         return jsonify({'encontrado': False})
+
     cliente = SaleClient.query.filter_by(documento=documento).order_by(SaleClient.id.desc()).first()
     if cliente:
         return jsonify({
-            'encontrado': True, 
-            'nombre': cliente.nombre, 
-            'telefono': cliente.telefono,
+            'encontrado': True,
+            'nombre': cliente.nombre,
+            'telefono': cliente.telefono or '',
             'email': cliente.email or '',
-            'direccion': cliente.direccion or ''
+            'direccion': cliente.direccion or '',
+            'fuente': 'sale_clients'
         })
+
+    cliente_dir = ClientDirectory.query.filter_by(documento=documento).first()
+    if cliente_dir:
+        return jsonify({
+            'encontrado': True,
+            'nombre': cliente_dir.nombre,
+            'telefono': cliente_dir.telefono or '',
+            'email': cliente_dir.email or '',
+            'direccion': cliente_dir.direccion or '',
+            'fuente': 'clients_directory'
+        })
+
     return jsonify({'encontrado': False})
 
 @celulares_bp.route('/venta', methods=['GET', 'POST'])

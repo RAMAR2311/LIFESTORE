@@ -11,7 +11,7 @@ from flask_wtf.csrf import CSRFProtect
 from models import (
     db, User, Branch, BranchStock, StockTransfer, StockTransferItem,
     Product, ProductVariant, Sale, ArqueoCaja, StockAdjustment, Maneo, Expense, Warranty, Retoma, Vale,
-    ServerPayment, ZenicDataAgreementAudit, SupportServiceCatalog, obtener_hora_bogota
+    ServerPayment, ZenicDataAgreementAudit, SupportServiceCatalog, ClientDirectory, ClientImportBatch, obtener_hora_bogota
 )
 
 def create_app():

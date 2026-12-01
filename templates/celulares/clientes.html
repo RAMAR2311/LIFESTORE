@@ -4,16 +4,49 @@
 
 {% block content %}
 <div class="container-fluid py-4">
-    <div class="row align-items-center mb-4">
-        <div class="col-md-6">
-            <h2 class="fw-bold mb-0 text-brand-black"><i class="fa-solid fa-users me-2 text-brand-blue"></i>Clientes de Celulares</h2>
-            <p class="text-muted">Registro de clientes y garantías de equipos vendidos.</p>
+    <div class="row align-items-center mb-4 g-3">
+        <div class="col-lg-5">
+            <h2 class="fw-bold mb-0 text-brand-black">
+                <i class="fa-solid fa-users me-2 text-brand-blue"></i>Clientes de Celulares
+            </h2>
+            <p class="text-muted mb-0">
+                Registro de clientes, directorio histórico y garantías.
+                <span class="badge bg-light text-primary border rounded-pill ms-1" id="badgeTotalClientes">
+                    {{ paginacion.total }} cliente{{ 's' if paginacion.total != 1 else '' }}
+                </span>
+            </p>
         </div>
-        <div class="col-md-6 text-end">
-            <!-- Search bar -->
-            <div class="input-group" style="max-width: 400px; margin-left: auto;">
-                <span class="input-group-text bg-white border-end-0"><i class="fa-solid fa-search text-muted"></i></span>
-                <input type="text" id="buscadorClientes" class="form-control border-start-0" placeholder="Buscar por Nombre, Cédula o Modelo...">
+        <div class="col-lg-7">
+            <div class="d-flex flex-wrap align-items-center justify-content-lg-end gap-2">
+                <!-- Search bar -->
+                <div class="input-group flex-grow-1" style="max-width: 380px;">
+                    <span class="input-group-text bg-white border-end-0">
+                        <i class="fa-solid fa-search text-muted" id="iconBuscarClientes"></i>
+                    </span>
+                    <input type="text" id="buscadorClientes" class="form-control border-start-0"
+                           value="{{ q or '' }}"
+                           placeholder="Buscar por Nombre, Cédula o Modelo..." autocomplete="off">
+                    <button type="button" id="btnLimpiarBusquedaClientes"
+                            class="btn btn-outline-secondary {{ '' if q else 'd-none' }}"
+                            onclick="limpiarBusquedaClientes()" title="Limpiar búsqueda">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                {% if current_user.rol == 'admin' %}
+                <button type="button" class="btn btn-outline-primary rounded-pill px-3 fw-semibold shadow-sm text-nowrap"
+                        data-bs-toggle="modal" data-bs-target="#modalImportarClientes">
+                    <i class="fa-solid fa-file-arrow-up me-1"></i> Importar Clientes
+                </button>
+                <button type="button" class="btn btn-outline-danger rounded-pill px-3 fw-semibold shadow-sm text-nowrap"
+                        data-bs-toggle="modal" data-bs-target="#modalRevertirMasivo">
+                    <i class="fa-solid fa-rotate-left me-1"></i> Revertir Masivo
+                    {% set lotes_activos_cnt = lotes_importacion|selectattr('estado', 'equalto', 'activo')|list|length %}
+                    {% if lotes_activos_cnt > 0 %}
+                    <span class="badge bg-danger text-white rounded-pill ms-1">{{ lotes_activos_cnt }}</span>
+                    {% endif %}
+                </button>
+                {% endif %}
             </div>
         </div>
     </div>
@@ -31,20 +64,30 @@
                             <th class="text-center">Acciones</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="tbodyClientes">
                         {% for cliente in clientes %}
                         <tr>
                             <td class="ps-4">
                                 <div class="fw-bold text-dark">{{ cliente.nombre }}</div>
-                                <div class="small text-muted"><i class="fa-regular fa-id-card me-1"></i> CC: {{ cliente.documento }}</div>
+                                <div class="small text-muted">
+                                    <i class="fa-regular fa-id-card me-1"></i> CC: {{ cliente.documento }}
+                                    {% if cliente.fuente == 'directorio' %}
+                                    <span class="badge bg-light text-secondary border ms-1" style="font-size: 0.65rem;">Directorio</span>
+                                    {% endif %}
+                                </div>
                             </td>
                             <td>
+                                {% if cliente.telefono %}
                                 <div class="d-flex align-items-center">
                                     <i class="fa-solid fa-phone small text-muted me-2"></i> {{ cliente.telefono }}
-                                    <a href="https://wa.me/57{{ cliente.telefono|replace(' ', '') }}" target="_blank" class="btn btn-sm btn-outline-success ms-2 rounded-pill py-0 px-2" title="Contactar por WhatsApp">
+                                    <a href="https://wa.me/57{{ cliente.telefono|replace(' ', '')|replace('-', '') }}" target="_blank"
+                                       class="btn btn-sm btn-outline-success ms-2 rounded-pill py-0 px-2" title="Contactar por WhatsApp">
                                         <i class="fa-brands fa-whatsapp"></i> Chat
                                     </a>
                                 </div>
+                                {% else %}
+                                <span class="text-muted">—</span>
+                                {% endif %}
                             </td>
                             <td class="text-muted">
                                 {{ cliente.email or '—' }}
@@ -63,7 +106,10 @@
                         {% else %}
                         <tr>
                             <td colspan="5" class="text-center py-5">
-                                <div class="text-muted fs-5"><i class="fa-solid fa-folder-open mb-3 fs-1 d-block text-secondary"></i>No hay clientes registrados aún.</div>
+                                <div class="text-muted fs-5">
+                                    <i class="fa-solid fa-folder-open mb-3 fs-1 d-block text-secondary"></i>
+                                    {{ 'No se encontraron clientes para esa búsqueda.' if q else 'No hay clientes registrados aún.' }}
+                                </div>
                             </td>
                         </tr>
                         {% endfor %}
@@ -71,23 +117,338 @@
                 </table>
             </div>
         </div>
+
+        <!-- Pie con paginación -->
+        <div class="card-footer bg-white border-top py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2" id="paginacionFooterClientes">
+            <div class="small text-muted" id="infoPaginacionClientes">
+                Mostrando {{ clientes|length }} de {{ paginacion.total }} cliente(s) · Página {{ paginacion.page }} de {{ paginacion.total_pages }}
+            </div>
+            <nav aria-label="Paginación de clientes" id="navPaginacionClientes">
+                {% if paginacion.total_pages > 1 %}
+                <ul class="pagination pagination-sm mb-0">
+                    <li class="page-item {{ 'disabled' if not paginacion.has_prev else '' }}">
+                        <button type="button" class="page-link" onclick="cargarPaginaClientes({{ paginacion.page - 1 }})" {{ 'disabled' if not paginacion.has_prev else '' }}>Anterior</button>
+                    </li>
+                    {% set start_p = [1, paginacion.page - 2]|max %}
+                    {% set end_p = [paginacion.total_pages, paginacion.page + 2]|min %}
+                    {% if start_p > 1 %}
+                    <li class="page-item"><button type="button" class="page-link" onclick="cargarPaginaClientes(1)">1</button></li>
+                    {% if start_p > 2 %}<li class="page-item disabled"><span class="page-link">...</span></li>{% endif %}
+                    {% endif %}
+                    {% for p_num in range(start_p, end_p + 1) %}
+                    <li class="page-item {{ 'active' if p_num == paginacion.page else '' }}">
+                        <button type="button" class="page-link" onclick="cargarPaginaClientes({{ p_num }})">{{ p_num }}</button>
+                    </li>
+                    {% endfor %}
+                    {% if end_p < paginacion.total_pages %}
+                    {% if end_p < paginacion.total_pages - 1 %}<li class="page-item disabled"><span class="page-link">...</span></li>{% endif %}
+                    <li class="page-item"><button type="button" class="page-link" onclick="cargarPaginaClientes({{ paginacion.total_pages }})">{{ paginacion.total_pages }}</button></li>
+                    {% endif %}
+                    <li class="page-item {{ 'disabled' if not paginacion.has_next else '' }}">
+                        <button type="button" class="page-link" onclick="cargarPaginaClientes({{ paginacion.page + 1 }})" {{ 'disabled' if not paginacion.has_next else '' }}>Siguiente</button>
+                    </li>
+                </ul>
+                {% endif %}
+            </nav>
+        </div>
     </div>
 </div>
 
+{% if current_user.rol == 'admin' %}
+<!-- Modal Importar Clientes (CSV UTF-8) -->
+<div class="modal fade" id="modalImportarClientes" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form method="POST" action="{{ url_for('celulares_bp.importar_clientes_csv') }}" enctype="multipart/form-data"
+              class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="modal-header bg-primary text-white border-0 py-3">
+                <h6 class="modal-title fw-bold mb-0">
+                    <i class="fa-solid fa-file-csv me-2"></i> Importar Clientes Históricos (CSV UTF-8)
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4">
+                <div class="alert alert-light border rounded-3 small text-secondary mb-3">
+                    <div><strong>Columnas exactas esperadas:</strong></div>
+                    <code class="d-block mt-1 text-primary fw-bold">nombre, documento, telefono, email, direccion</code>
+                    <div class="mt-2">
+                        • Los documentos ya existentes en ventas o en el directorio se <strong>omiten automáticamente</strong> (sin duplicar ni sobrescribir).<br>
+                        • Toda la carga se guarda etiquetada por lote en <code>clients_directory</code> para poder revertirse de forma segura sin tocar tus ventas.
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-bold text-dark">Seleccionar archivo CSV (UTF-8) *</label>
+                    <input type="file" name="archivo_csv" class="form-control" accept=".csv,text/csv" required>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center">
+                    <a href="{{ url_for('celulares_bp.descargar_plantilla_clientes_csv') }}"
+                       class="btn btn-sm btn-outline-secondary rounded-pill px-3">
+                        <i class="fa-solid fa-download me-1"></i> Descargar Plantilla CSV
+                    </a>
+                    <small class="text-muted">Separado por coma o punto y coma</small>
+                </div>
+            </div>
+            <div class="modal-footer border-top bg-light py-2">
+                <button type="button" class="btn btn-light rounded-pill btn-sm px-3" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-primary rounded-pill btn-sm px-4 fw-bold shadow-sm">
+                    <i class="fa-solid fa-cloud-arrow-up me-1"></i> Iniciar Importación
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Seguridad: Revertir Masivo por Lote -->
+<div class="modal fade" id="modalRevertirMasivo" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+            <div class="modal-header bg-danger text-white border-0 py-3">
+                <h6 class="modal-title fw-bold mb-0">
+                    <i class="fa-solid fa-shield-halved me-2"></i> Revertir Masivo · Historial de Lotes Importados
+                </h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4" style="overflow-y: auto; -webkit-overflow-scrolling: touch;">
+                <div class="alert alert-warning border-0 small rounded-3 mb-3">
+                    <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                    <strong>Reversión segura:</strong> Al revertir un lote se eliminan únicamente los clientes cargados en <code>clients_directory</code> con ese <code>import_batch_id</code>. Tus ventas reales y clientes de <code>sale_clients</code> nunca se modifican.
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0" style="font-size: 0.85rem;">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Lote</th>
+                                <th>Archivo</th>
+                                <th>Fecha</th>
+                                <th class="text-center">Insertados</th>
+                                <th class="text-center">Omitidos</th>
+                                <th class="text-center">Estado</th>
+                                <th class="text-end">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for lote in lotes_importacion %}
+                            <tr>
+                                <td class="fw-bold">#{{ lote.id }}</td>
+                                <td class="text-truncate" style="max-width: 180px;" title="{{ lote.archivo }}">{{ lote.archivo }}</td>
+                                <td class="text-nowrap small text-muted">{{ lote.fecha_creacion.strftime('%d/%m/%Y %I:%M %p') }}</td>
+                                <td class="text-center fw-bold text-success">{{ lote.total_insertados }}</td>
+                                <td class="text-center text-muted">{{ lote.total_omitidos }}</td>
+                                <td class="text-center">
+                                    {% if lote.estado == 'activo' %}
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">Activo</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary-subtle text-secondary border rounded-pill">Revertido</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    {% if lote.estado == 'activo' %}
+                                    <form method="POST" action="{{ url_for('celulares_bp.revertir_lote_clientes', batch_id=lote.id) }}"
+                                          class="d-inline"
+                                          onsubmit="return confirmarReversionLote({{ lote.id }}, {{ lote.total_insertados }}, '{{ lote.archivo|e }}');">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-sm btn-danger rounded-pill px-3 fw-semibold">
+                                            <i class="fa-solid fa-rotate-left me-1"></i> Revertir lote
+                                        </button>
+                                    </form>
+                                    {% else %}
+                                    <span class="small text-muted">—</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="7" class="text-center py-4 text-muted">
+                                    No se han realizado importaciones masivas de clientes todavía.
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer border-top bg-light py-2">
+                <button type="button" class="btn btn-secondary rounded-pill btn-sm px-4" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
 <script>
+    const URL_BUSCAR_CLIENTES_AJAX = "{{ url_for('celulares_bp.buscar_clientes_ajax') }}";
+    let timerBusquedaClientes = null;
+    let paginaActualClientes = {{ paginacion.page }};
+
+    function escapeHtmlCli(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function renderTablaClientesAjax(data, queryStr) {
+        const tbody = document.getElementById('tbodyClientes');
+        const badgeTotal = document.getElementById('badgeTotalClientes');
+        const infoPag = document.getElementById('infoPaginacionClientes');
+        const navPag = document.getElementById('navPaginacionClientes');
+
+        paginaActualClientes = data.page || 1;
+        if (badgeTotal) {
+            badgeTotal.textContent = `${data.total} cliente${data.total === 1 ? '' : 's'}`;
+        }
+        if (infoPag) {
+            infoPag.textContent = `Mostrando ${data.items.length} de ${data.total} cliente(s) · Página ${data.page} de ${data.total_pages}`;
+        }
+
+        if (!data.items || data.items.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="5" class="text-center py-5">
+                        <div class="text-muted fs-5">
+                            <i class="fa-solid fa-folder-open mb-3 fs-1 d-block text-secondary"></i>
+                            ${queryStr ? 'No se encontraron clientes con características iguales o similares.' : 'No hay clientes registrados aún.'}
+                        </div>
+                    </td>
+                </tr>`;
+        } else {
+            tbody.innerHTML = data.items.map(c => {
+                const badgeDir = c.fuente === 'directorio'
+                    ? '<span class="badge bg-light text-secondary border ms-1" style="font-size: 0.65rem;">Directorio</span>'
+                    : '';
+                const telClean = String(c.telefono || '').replace(/[\s\-]/g, '');
+                const contactoHtml = c.telefono
+                    ? `<div class="d-flex align-items-center">
+                           <i class="fa-solid fa-phone small text-muted me-2"></i> ${escapeHtmlCli(c.telefono)}
+                           <a href="https://wa.me/57${encodeURIComponent(telClean)}" target="_blank"
+                              class="btn btn-sm btn-outline-success ms-2 rounded-pill py-0 px-2" title="Contactar por WhatsApp">
+                               <i class="fa-brands fa-whatsapp"></i> Chat
+                           </a>
+                       </div>`
+                    : '<span class="text-muted">—</span>';
+
+                return `
+                    <tr>
+                        <td class="ps-4">
+                            <div class="fw-bold text-dark">${escapeHtmlCli(c.nombre)}</div>
+                            <div class="small text-muted">
+                                <i class="fa-regular fa-id-card me-1"></i> CC: ${escapeHtmlCli(c.documento)}
+                                ${badgeDir}
+                            </div>
+                        </td>
+                        <td>${contactoHtml}</td>
+                        <td class="text-muted">${c.email ? escapeHtmlCli(c.email) : '—'}</td>
+                        <td class="text-muted">${c.direccion ? escapeHtmlCli(c.direccion) : '—'}</td>
+                        <td class="text-center">
+                            <a href="${escapeHtmlCli(c.detalle_url)}"
+                               class="btn btn-sm btn-outline-primary rounded-pill px-3"
+                               title="Ver historial completo">
+                                <i class="fa-solid fa-eye me-1"></i> Detalle
+                            </a>
+                        </td>
+                    </tr>`;
+            }).join('');
+        }
+
+        if (navPag) {
+            if (data.total_pages <= 1) {
+                navPag.innerHTML = '';
+            } else {
+                const startP = Math.max(1, data.page - 2);
+                const endP = Math.min(data.total_pages, data.page + 2);
+                let btns = `<ul class="pagination pagination-sm mb-0">`;
+                btns += `<li class="page-item ${data.has_prev ? '' : 'disabled'}">
+                            <button type="button" class="page-link" onclick="cargarPaginaClientes(${data.page - 1})" ${data.has_prev ? '' : 'disabled'}>Anterior</button>
+                         </li>`;
+                if (startP > 1) {
+                    btns += `<li class="page-item"><button type="button" class="page-link" onclick="cargarPaginaClientes(1)">1</button></li>`;
+                    if (startP > 2) btns += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+                }
+                for (let p = startP; p <= endP; p++) {
+                    btns += `<li class="page-item ${p === data.page ? 'active' : ''}">
+                                <button type="button" class="page-link" onclick="cargarPaginaClientes(${p})">${p}</button>
+                             </li>`;
+                }
+                if (endP < data.total_pages) {
+                    if (endP < data.total_pages - 1) btns += `<li class="page-item disabled"><span class="page-link">...</span></li>`;
+                    btns += `<li class="page-item"><button type="button" class="page-link" onclick="cargarPaginaClientes(${data.total_pages})">${data.total_pages}</button></li>`;
+                }
+                btns += `<li class="page-item ${data.has_next ? '' : 'disabled'}">
+                            <button type="button" class="page-link" onclick="cargarPaginaClientes(${data.page + 1})" ${data.has_next ? '' : 'disabled'}>Siguiente</button>
+                         </li>`;
+                btns += `</ul>`;
+                navPag.innerHTML = btns;
+            }
+        }
+    }
+
+    async function cargarPaginaClientes(pageNum) {
+        const input = document.getElementById('buscadorClientes');
+        const icon = document.getElementById('iconBuscarClientes');
+        const qVal = (input ? input.value : '').trim();
+        const targetPage = Math.max(1, parseInt(pageNum || 1, 10));
+
+        if (icon) icon.className = 'fa-solid fa-spinner fa-spin text-primary';
+        try {
+            const url = `${URL_BUSCAR_CLIENTES_AJAX}?q=${encodeURIComponent(qVal)}&page=${targetPage}`;
+            const res = await fetch(url);
+            if (!res.ok) return;
+            const data = await res.json();
+            renderTablaClientesAjax(data, qVal);
+
+            const cleanUrl = new URL(window.location.href);
+            if (qVal) cleanUrl.searchParams.set('q', qVal);
+            else cleanUrl.searchParams.delete('q');
+            if (targetPage > 1) cleanUrl.searchParams.set('page', targetPage);
+            else cleanUrl.searchParams.delete('page');
+            window.history.replaceState({}, '', cleanUrl.toString());
+        } catch (err) {
+            console.error('Error buscando clientes:', err);
+        } finally {
+            if (icon) icon.className = 'fa-solid fa-search text-muted';
+        }
+    }
+
+    function limpiarBusquedaClientes() {
+        const input = document.getElementById('buscadorClientes');
+        const btnClear = document.getElementById('btnLimpiarBusquedaClientes');
+        if (input) input.value = '';
+        if (btnClear) btnClear.classList.add('d-none');
+        cargarPaginaClientes(1);
+    }
+
+    function confirmarReversionLote(loteId, cantidad, archivo) {
+        const paso1 = confirm(
+            `¿Deseas revertir el Lote #${loteId} (${archivo})?\n\n` +
+            `Se eliminarán únicamente los ${cantidad} clientes importados en este lote. ` +
+            `No afectará ventas ni clientes facturados en Caja.`
+        );
+        if (!paso1) return false;
+        const confirmTxt = prompt(`SEGUNDA CONFIRMACIÓN DE SEGURIDAD:\nEscribe REVERTIR para confirmar la eliminación del Lote #${loteId}:`);
+        if (confirmTxt === null || confirmTxt.trim().toUpperCase() !== 'REVERTIR') {
+            alert('Reversión cancelada. Debes escribir exactamente REVERTIR para ejecutarla.');
+            return false;
+        }
+        return true;
+    }
+
     document.addEventListener('DOMContentLoaded', function() {
         const input = document.getElementById('buscadorClientes');
-        const rows = document.querySelectorAll('#tablaClientes tbody tr');
+        const btnClear = document.getElementById('btnLimpiarBusquedaClientes');
+        if (!input) return;
 
-        input.addEventListener('keyup', function(e) {
-            const term = e.target.value.toLowerCase();
-            rows.forEach(row => {
-                if(row.innerText.toLowerCase().includes(term)){
-                    row.style.display = '';
-                } else {
-                    row.style.display = 'none';
-                }
-            });
+        input.addEventListener('input', function() {
+            const val = input.value.trim();
+            if (btnClear) btnClear.classList.toggle('d-none', val.length === 0);
+            if (timerBusquedaClientes) clearTimeout(timerBusquedaClientes);
+            timerBusquedaClientes = setTimeout(() => {
+                cargarPaginaClientes(1);
+            }, 220);
         });
     });
 </script>
