@@ -289,8 +289,8 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4">
-                <div class="alert alert-warning py-2 mb-4 border-0 small">
-                    <i class="fa-solid fa-triangle-exclamation me-1"></i> <strong>Venta de Celular Detectada:</strong> Es obligatorio registrar los datos del cliente para temas de garantía y soporte técnico.
+                <div class="alert alert-info py-2 mb-4 border-0 small">
+                    <i class="fa-solid fa-user-check me-1"></i> <strong>Datos Obligatorios del Cliente:</strong> Registra o confirma los datos del cliente para emitir la factura, garantías y soporte técnico.
                 </div>
                 <div class="mb-3">
                     <label class="form-label fw-bold">Cédula / Documento</label>
@@ -1453,15 +1453,8 @@
     });
 
     function verificarClienteCelular() {
-        const tieneCelular = carrito.some(item => item.tipo_inventario === 'celulares' || (item.tipo_inventario === 'externos' && !item.nombre.startsWith('Acc. Externo')));
-        if (tieneCelular) {
-            // Mostrar modal de cliente
-            const modalCliente = new bootstrap.Modal(document.getElementById('modalClienteCelular'));
-            modalCliente.show();
-        } else {
-            // Procesar normal sin cliente
-            procesarPago(null);
-        }
+        const modalCliente = new bootstrap.Modal(document.getElementById('modalClienteCelular'));
+        modalCliente.show();
     }
 
     // Auto-buscar cliente por cédula

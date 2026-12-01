@@ -73,6 +73,18 @@ def procesar_venta():
     if not items:
         return jsonify({'error': 'No se enviaron productos para la venta'}), 400
 
+    # Validación obligatoria de datos del cliente en TODA factura
+    cliente_req = data.get('cliente')
+    if (
+        not isinstance(cliente_req, dict)
+        or not (cliente_req.get('nombre') or '').strip()
+        or not (cliente_req.get('documento') or '').strip()
+        or not (cliente_req.get('telefono') or '').strip()
+    ):
+        return jsonify({
+            'error': 'Los datos del cliente (Cédula/Documento, Nombre Completo y Teléfono) son obligatorios para cualquier factura.'
+        }), 400
+
     # Si no se envían pagos en el nuevo formato, crear uno único con el método legacy
     if not pagos_data:
         pagos_data = [{'metodo_pago': metodo_pago_legacy, 'monto': None}]  # monto=None se llenará con el total
