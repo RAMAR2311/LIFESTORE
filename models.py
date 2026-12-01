@@ -317,6 +317,7 @@ PERMISOS_POR_DEFECTO_ROL = {
     'vendedor': [
         'punto_pago',
         'catalogo_celulares',
+        'historial_ventas',
         'ventas_hoy',
         'directorio_clientes',
         'abrir_turno',
@@ -491,15 +492,6 @@ class Product(db.Model):
         for s in self.servicios_tecnicos:
             if s.estado in ['EN_REVISION', 'EN_REPARACION']:
                 return s
-        return None
-
-    @property
-    def cambio_activo(self):
-        if not self.cambios_salida:
-            return None
-        for c in self.cambios_salida:
-            if c.estado == 'PENDIENTE':
-                return c
         return None
 
     @property
@@ -796,6 +788,30 @@ class Retoma(db.Model):
             if s.estado in ['EN_REVISION', 'EN_REPARACION']:
                 return s
         return None
+
+    @property
+    def local_actual_obj(self):
+        """Resuelve el local (Branch) donde se encuentra la retoma actualmente."""
+        if self.producto_generado and self.producto_generado.branch_stocks:
+            for bs in self.producto_generado.branch_stocks:
+                if (bs.cantidad or 0) > 0 and bs.branch:
+                    return bs.branch
+        if self.branch:
+            return self.branch
+        if self.venta and self.venta.branch:
+            return self.venta.branch
+        if self.vendedor and self.vendedor.branch:
+            return self.vendedor.branch
+        return None
+
+    @property
+    def local_actual_nombre(self):
+        b = self.local_actual_obj
+        if b:
+            return b.nombre
+        if self.venta and self.venta.sucursal:
+            return self.venta.sucursal
+        return 'Sin Asignar'
 
     def __init__(self, **kwargs):
         super(Retoma, self).__init__(**kwargs)

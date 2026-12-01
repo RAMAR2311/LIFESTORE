@@ -5,21 +5,55 @@
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-3">
         <div>
             <h2 class="fw-bold text-brand-black m-0">
-                <i class="fa-solid fa-clock-rotate-left text-brand-pink me-2"></i>Historial de Ventas de Celulares
+                <i class="fa-solid fa-clock-rotate-left text-brand-pink me-2"></i>Historial de Ventas
             </h2>
-            <p class="text-muted small m-0 mt-1">Registro y auditoría de salidas de celulares con verificación de contabilidad e inventario.</p>
+            <p class="text-muted small m-0 mt-1">Consulta de ventas, datos del cliente (nombre, cédula y celular) y filtrado por método de pago.</p>
         </div>
-        <a href="{{ url_for('sales_bp.procesar_venta') }}" class="btn btn-success rounded-pill px-4 fw-bold shadow-sm">
-            <i class="fa-solid fa-plus me-1"></i> Ir a Caja a Vender
-        </a>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{{ url_for('sales_bp.historial') }}" class="btn btn-outline-dark rounded-pill px-3 fw-bold shadow-sm">
+                <i class="fa-solid fa-layer-group me-1"></i> Ver Todas las Facturas (Equipos y Accesorios)
+            </a>
+            <a href="{{ url_for('sales_bp.caja_visual') }}" class="btn btn-success rounded-pill px-4 fw-bold shadow-sm">
+                <i class="fa-solid fa-plus me-1"></i> Ir a Punto de Pago
+            </a>
+        </div>
     </div>
 
     <div class="card border-0 shadow-sm rounded-4 p-3 mb-3 bg-light">
-        <form method="GET" action="{{ url_for('celulares_bp.historial_ventas') }}" class="row g-2 align-items-center" id="filterForm">
-            <div class="col-auto">
-                <label for="inventario" class="col-form-label fw-bold text-muted small text-uppercase"><i class="fa-solid fa-filter me-1"></i> Filtrar por Inventario:</label>
+        <form method="GET" action="{{ url_for('celulares_bp.historial_ventas') }}" class="row g-2 align-items-end" id="filterForm">
+            <div class="col-12 col-md-4">
+                <label class="form-label fw-bold text-muted extra-small text-uppercase mb-1">
+                    <i class="fa-solid fa-magnifying-glass me-1"></i> Buscar Cliente / Cédula / Celular / IMEI:
+                </label>
+                <div class="input-group input-group-sm shadow-sm">
+                    <input type="text" name="q" value="{{ q_cliente or '' }}" class="form-control rounded-start-pill"
+                           placeholder="Nombre, cédula, teléfono, factura o IMEI...">
+                    <button type="submit" class="btn btn-dark rounded-end-pill px-3 fw-bold">Buscar</button>
+                </div>
             </div>
-            <div class="col-auto">
+
+            <div class="col-6 col-md-3">
+                <label for="metodo_pago" class="form-label fw-bold text-muted extra-small text-uppercase mb-1">
+                    <i class="fa-solid fa-credit-card me-1 text-primary"></i> Filtrar por Método de Pago:
+                </label>
+                <select name="metodo_pago" id="metodo_pago" class="form-select form-select-sm rounded-pill shadow-sm fw-semibold" onchange="document.getElementById('filterForm').submit();">
+                    <option value="">-- Todos los Métodos de Pago --</option>
+                    <option value="efectivo" {% if filtro_metodo == 'efectivo' %}selected{% endif %}>💵 Efectivo</option>
+                    <option value="bancolombia" {% if filtro_metodo == 'bancolombia' %}selected{% endif %}>🏦 Bancolombia</option>
+                    <option value="nequi" {% if filtro_metodo == 'nequi' %}selected{% endif %}>📱 Nequi</option>
+                    <option value="daviplata" {% if filtro_metodo == 'daviplata' %}selected{% endif %}>📲 Daviplata</option>
+                    <option value="davivienda" {% if filtro_metodo == 'davivienda' %}selected{% endif %}>🏦 Davivienda</option>
+                    <option value="bold" {% if filtro_metodo == 'bold' %}selected{% endif %}>💳 Bold (Datáfono)</option>
+                    <option value="addi" {% if filtro_metodo == 'addi' %}selected{% endif %}>🛍️ Addi</option>
+                    <option value="sistecredito" {% if filtro_metodo == 'sistecredito' %}selected{% endif %}>🪪 Sistecrédito</option>
+                    <option value="mixto" {% if filtro_metodo == 'mixto' %}selected{% endif %}>🔀 Pago Mixto</option>
+                </select>
+            </div>
+
+            <div class="col-6 col-md-3">
+                <label for="inventario" class="form-label fw-bold text-muted extra-small text-uppercase mb-1">
+                    <i class="fa-solid fa-filter me-1"></i> Filtrar por Inventario:
+                </label>
                 <select name="inventario" id="inventario" class="form-select form-select-sm rounded-pill shadow-sm" onchange="document.getElementById('filterForm').submit();">
                     <option value="">-- Todos los inventarios --</option>
                     {% for inv in inventarios_disponibles %}
@@ -27,10 +61,11 @@
                     {% endfor %}
                 </select>
             </div>
-            {% if filtro_inventario %}
-            <div class="col-auto">
-                <a href="{{ url_for('celulares_bp.historial_ventas') }}" class="btn btn-sm btn-outline-danger rounded-pill shadow-sm">
-                    <i class="fa-solid fa-xmark me-1"></i> Quitar Filtro
+
+            {% if filtro_inventario or filtro_metodo or q_cliente %}
+            <div class="col-12 col-md-2">
+                <a href="{{ url_for('celulares_bp.historial_ventas') }}" class="btn btn-sm btn-outline-danger rounded-pill shadow-sm w-100 fw-bold">
+                    <i class="fa-solid fa-xmark me-1"></i> Limpiar Filtros
                 </a>
             </div>
             {% endif %}
@@ -39,29 +74,47 @@
 
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 text-nowrap" style="font-size: 0.85rem;">
-                <thead class="table-light text-uppercase border-bottom" style="font-size: 0.78rem;">
+            <table class="table table-hover align-middle mb-0 text-nowrap" style="font-size: 0.84rem;">
+                <thead class="table-light text-uppercase border-bottom" style="font-size: 0.75rem;">
                     <tr>
-                        <th class="ps-3 py-3" width="8%">ID Venta</th>
-                        <th width="12%">Fecha / Hora</th>
-                        <th width="12%">Vendedor</th>
-                        <th width="24%">Celular / IMEI</th>
-                        <th width="10%">Inventario</th>
-                        <th width="10%">Método Pago</th>
-                        <th class="text-end" width="10%">Precio Venta</th>
-                        <th class="text-center" width="8%">OK Contab.</th>
-                        <th class="text-center" width="8%">OK Invent.</th>
-                        <th class="text-center pe-3" width="8%">Acciones</th>
+                        <th class="ps-3 py-3">Factura</th>
+                        <th>Fecha / Sede</th>
+                        <th>Datos del Cliente (Nombre / Cédula / Celular)</th>
+                        <th>Celular / IMEI</th>
+                        <th>Inventario</th>
+                        <th>Método Pago</th>
+                        <th class="text-end">Precio Venta</th>
+                        {% if current_user.rol in ['admin', 'coordinador'] %}
+                        <th class="text-center">OK Contab.</th>
+                        <th class="text-center">OK Invent.</th>
+                        {% endif %}
+                        <th class="text-center pe-3">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for v in historial %}
                     <tr>
-                        <td class="ps-3 text-muted fw-bold">#{{ v.id_venta }}</td>
-                        <td class="text-secondary">{{ v.fecha.strftime('%d/%m/%Y %H:%M') }}</td>
-                        <td class="fw-semibold text-dark">{{ v.vendedor }}</td>
-                        <td style="max-width: 280px; overflow: hidden; text-overflow: ellipsis;">
-                            <span class="badge bg-light text-dark border px-2 py-1" title="{{ v.celular }}">{{ v.celular }}</span>
+                        <td class="ps-3 fw-bold text-dark">
+                            <div>{{ v.numero_factura }}</div>
+                            <small class="text-muted">ID #{{ v.id_venta }}</small>
+                        </td>
+                        <td>
+                            <div class="text-dark fw-semibold">{{ v.fecha.strftime('%d/%m/%Y %H:%M') }}</div>
+                            <span class="badge bg-light text-dark border mt-0.5" style="font-size: 0.66rem;">
+                                📍 {{ v.sede }} · {{ v.vendedor }}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="fw-bold text-brand-black">
+                                <i class="fa-solid fa-user text-primary me-1"></i>{{ v.cliente_nombre }}
+                            </div>
+                            <div class="d-flex align-items-center gap-2 mt-0.5 small text-muted font-mono">
+                                <span><i class="fa-solid fa-id-card me-1"></i>CC: <strong>{{ v.cliente_documento }}</strong></span>
+                                <span><i class="fa-solid fa-phone text-success me-1"></i><strong>{{ v.cliente_telefono }}</strong></span>
+                            </div>
+                        </td>
+                        <td style="max-width: 260px; overflow: hidden; text-overflow: ellipsis;">
+                            <span class="badge bg-light text-dark border px-2 py-1 text-wrap text-start" title="{{ v.celular }}">{{ v.celular }}</span>
                         </td>
                         <td>
                             <span class="badge bg-secondary bg-opacity-10 text-dark border px-2 py-1">{{ v.inventario }}</span>
@@ -74,10 +127,16 @@
                             {% else %}
                                 <span class="badge bg-info bg-opacity-10 text-dark border border-info px-2 py-1 rounded-pill"><i class="fa-solid fa-money-bill-transfer me-1"></i> {{ v.metodo_pago }}</span>
                             {% endif %}
+                            {% if v.pagos_detalle and v.pagos_detalle|length > 1 %}
+                                <div class="extra-small text-muted mt-1">
+                                    {{ v.pagos_detalle|join(' | ') }}
+                                </div>
+                            {% endif %}
                         </td>
                         <td class="text-end fw-bold text-success" style="font-size: 0.95rem;">
-                            ${{ v.precio_venta|cop }}
+                            ${{ v.precio_venta|cop|replace(',', '.') }}
                         </td>
+                        {% if current_user.rol in ['admin', 'coordinador'] %}
                         <td class="text-center">
                             <button type="button" 
                                     class="btn btn-sm {% if v.ok_contabilidad %}btn-success text-white fw-bold{% else %}btn-outline-secondary text-muted{% endif %} rounded-pill px-2 py-1 shadow-sm"
@@ -106,8 +165,9 @@
                                 {% endif %}
                             </button>
                         </td>
+                        {% endif %}
                         <td class="text-center pe-3">
-                            <a href="{{ url_for('sales_bp.imprimir_ticket', sale_id=v.id_venta) }}" target="_blank" class="btn btn-sm btn-outline-dark rounded-pill px-3 shadow-sm text-nowrap" title="Ver Recibo Térmico">
+                            <a href="{{ url_for('sales_bp.imprimir_ticket', sale_id=v.id_venta) }}" target="_blank" class="btn btn-sm btn-outline-dark rounded-pill px-3 shadow-sm text-nowrap" title="Ver Factura / Recibo">
                                 <i class="fa-solid fa-receipt me-1"></i> Recibo
                             </a>
                         </td>

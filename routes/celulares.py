@@ -1036,7 +1036,10 @@ def venta():
 @celulares_bp.route('/ventas/historial')
 @login_required
 def historial_ventas():
+    from sqlalchemy.orm import joinedload
     filtro_inventario = request.args.get('inventario', '').strip()
+    filtro_metodo = request.args.get('metodo_pago', '').strip().lower()
+    q_cliente = request.args.get('q', '').strip()
     
     # Obtener opciones únicas de inventario para el filtro
     inventarios_disponibles = db.session.query(Product.inventario).filter(
@@ -1047,7 +1050,13 @@ def historial_ventas():
     inventarios_disponibles = [inv[0] for inv in inventarios_disponibles if inv[0]]
 
     # Obtener las ventas donde haya al menos un detalle de un producto tipo 'celulares'
-    query = Sale.query.join(SaleDetail).join(Product).filter(
+    query = Sale.query.options(
+        joinedload(Sale.cliente),
+        joinedload(Sale.vendedor),
+        joinedload(Sale.pagos),
+        joinedload(Sale.branch),
+        joinedload(Sale.detalles).joinedload(SaleDetail.producto)
+    ).join(SaleDetail).join(Product).filter(
         Product.tipo_inventario == 'celulares'
     )
 
@@ -1061,21 +1070,66 @@ def historial_ventas():
         
     ventas_celulares = query.order_by(Sale.fecha_venta.desc()).all()
     
-    # Para la vista, queremos mostrar datos específicos
+    # Para la vista, queremos mostrar datos específicos incluyendo cliente y método de pago
     datos_historial = []
+    vistos_detalle = set()
     for v in ventas_celulares:
-        # En caso de ventas mixtas, filtramos solo los detalles de celulares (aunque usualmente será 1)
+        # Verificar filtro de método de pago
+        metodos_venta = []
+        if v.pagos:
+            for p in v.pagos:
+                m_cod = (p.metodo_pago or 'efectivo').lower().strip()
+                if m_cod == 'bolt':
+                    m_cod = 'bold'
+                if m_cod == 'sitecredito':
+                    m_cod = 'sistecredito'
+                metodos_venta.append(m_cod)
+            if len(v.pagos) > 1:
+                metodos_venta.append('mixto')
+        else:
+            m_cod = (v.metodo_pago or 'efectivo').lower().strip()
+            if m_cod == 'bolt':
+                m_cod = 'bold'
+            if m_cod == 'sitecredito':
+                m_cod = 'sistecredito'
+            metodos_venta.append(m_cod)
+
+        if filtro_metodo and filtro_metodo not in metodos_venta:
+            continue
+
+        cli_obj = v.cliente
+        cli_nombre = cli_obj.nombre if (cli_obj and cli_obj.nombre) else 'Consumidor Final'
+        cli_doc = cli_obj.documento if (cli_obj and cli_obj.documento) else 'N/A'
+        cli_tel = cli_obj.telefono if (cli_obj and cli_obj.telefono) else 'N/A'
+        sede_nom = v.branch.nombre if v.branch else (v.sucursal or 'Principal')
+
         detalles_cel = [d for d in v.detalles if d.producto and d.producto.tipo_inventario == 'celulares']
         for d in detalles_cel:
+            if d.id in vistos_detalle:
+                continue
+            vistos_detalle.add(d.id)
+
+            if q_cliente:
+                q_low = q_cliente.lower()
+                texto_busq = f"{v.id} {v.numero_factura or ''} {cli_nombre} {cli_doc} {cli_tel} {d.producto.nombre} {d.producto.imei or ''} {v.vendedor.nombre if v.vendedor else ''}".lower()
+                if q_low not in texto_busq:
+                    continue
+
             datos_historial.append({
                 'id_detalle': d.id,
                 'id_venta': v.id,
+                'numero_factura': v.numero_factura or f"#{v.id}",
                 'fecha': v.fecha_venta,
-                'vendedor': v.vendedor.nombre,
+                'vendedor': v.vendedor.nombre if v.vendedor else 'N/A',
+                'sede': sede_nom,
+                'cliente_nombre': cli_nombre,
+                'cliente_documento': cli_doc,
+                'cliente_telefono': cli_tel,
                 'celular': f"{d.producto.nombre} (IMEI: {d.producto.imei or 'N/A'})",
                 'inventario': d.producto.inventario or 'N/A',
                 'precio_venta': d.precio_venta_final,
                 'metodo_pago': v.metodo_pago_display,
+                'pagos_detalle': [f"{p.metodo_pago_cliente}: ${float(p.monto or 0):,.0f}".replace(',', '.') for p in (v.pagos or [])],
                 'ok_contabilidad': getattr(d, 'ok_contabilidad', False),
                 'ok_inventario': getattr(d, 'ok_inventario', False)
             })
@@ -1083,7 +1137,9 @@ def historial_ventas():
     return render_template('celulares/historial_ventas.html', 
                            historial=datos_historial, 
                            inventarios_disponibles=inventarios_disponibles,
-                           filtro_inventario=filtro_inventario)
+                           filtro_inventario=filtro_inventario,
+                           filtro_metodo=filtro_metodo,
+                           q_cliente=q_cliente)
 
 @celulares_bp.route('/toggle_ok_contabilidad/<int:detail_id>', methods=['POST'])
 @login_required

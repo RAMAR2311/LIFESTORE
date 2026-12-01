@@ -22,15 +22,77 @@ retomas_bp = Blueprint('retomas_bp', __name__)
 @login_required
 @admin_required
 def cuarentena():
+    from models import User, Sale, Technician, Asesor, Branch
     q = request.args.get('q', '').strip()
+    filtro_branch_id = request.args.get('branch_id', type=int)
     page = request.args.get('page', 1, type=int)
     per_page = 20
 
+    # Auto-sincronizar branch_id en retomas que no lo tenían directo pero su factura o vendedor sí
+    try:
+        retomas_sin_branch = Retoma.query.filter(Retoma.branch_id.is_(None)).all()
+        hubo_sync_ret = False
+        for r_sb in retomas_sin_branch:
+            if r_sb.venta and r_sb.venta.branch_id:
+                r_sb.branch_id = r_sb.venta.branch_id
+                hubo_sync_ret = True
+            elif r_sb.vendedor and r_sb.vendedor.branch_id:
+                r_sb.branch_id = r_sb.vendedor.branch_id
+                hubo_sync_ret = True
+        if hubo_sync_ret:
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    sucursales_disponibles = Branch.query.filter_by(activa=True).order_by(Branch.id.asc()).all()
+
+    # Calcular resumen de Retomas por Local (Tabla/Tarjetas de ubicación por sede)
+    todas_retomas = Retoma.query.options(
+        joinedload(Retoma.branch),
+        joinedload(Retoma.venta).joinedload(Sale.branch),
+        joinedload(Retoma.vendedor).joinedload(User.branch),
+        joinedload(Retoma.producto_generado).joinedload(Product.branch_stocks).joinedload(BranchStock.branch)
+    ).all()
+
+    resumen_por_local = {
+        b.id: {
+            'id': b.id,
+            'nombre': b.nombre,
+            'codigo': b.codigo,
+            'cantidad': 0,
+            'en_evaluacion': 0,
+            'aprobadas': 0,
+            'valor_total': Decimal('0.00')
+        }
+        for b in sucursales_disponibles
+    }
+
+    for rt in todas_retomas:
+        loc_obj = rt.local_actual_obj
+        b_id_rt = loc_obj.id if loc_obj else rt.branch_id
+        if b_id_rt and b_id_rt in resumen_por_local:
+            resumen_por_local[b_id_rt]['cantidad'] += 1
+            if rt.estado == 'aprobado':
+                resumen_por_local[b_id_rt]['aprobadas'] += 1
+            else:
+                resumen_por_local[b_id_rt]['en_evaluacion'] += 1
+            resumen_por_local[b_id_rt]['valor_total'] += Decimal(str(rt.valor_retoma or 0))
+
     # Base query: all retomas
     base_query = Retoma.query.options(
-        joinedload(Retoma.venta),
-        joinedload(Retoma.producto_generado).joinedload(Product.detalles_venta)
+        joinedload(Retoma.branch),
+        joinedload(Retoma.venta).joinedload(Sale.branch),
+        joinedload(Retoma.vendedor).joinedload(User.branch),
+        joinedload(Retoma.producto_generado).joinedload(Product.detalles_venta),
+        joinedload(Retoma.producto_generado).joinedload(Product.branch_stocks).joinedload(BranchStock.branch)
     )
+
+    active_b_filter = filtro_branch_id or (int(session['active_branch_id']) if session.get('active_branch_id') else None)
+    if request.args.get('branch_id') == 'all':
+        active_b_filter = None
+
+    if active_b_filter:
+        base_query = base_query.filter(Retoma.branch_id == active_b_filter)
 
     # Optional text search
     if q:
@@ -57,10 +119,8 @@ def cuarentena():
             if prod_previo:
                 r_item.es_reingreso = True
 
-    from models import Technician, Asesor, Branch
     tecnicos_disponibles = Technician.query.filter_by(activo=True).order_by(Technician.nombre.asc()).all()
     asesores_disponibles = Asesor.query.filter_by(activo=True).order_by(Asesor.nombre.asc()).all()
-    sucursales_disponibles = Branch.query.filter_by(activa=True).order_by(Branch.id.asc()).all()
 
     return render_template('retomas/cuarentena.html',
                            retomas=paginacion.items,
@@ -68,6 +128,8 @@ def cuarentena():
                            tecnicos_disponibles=tecnicos_disponibles,
                            asesores_disponibles=asesores_disponibles,
                            sucursales_disponibles=sucursales_disponibles,
+                           resumen_por_local=list(resumen_por_local.values()),
+                           active_b_filter=active_b_filter,
                            q=q)
 
 @retomas_bp.route('/crear', methods=['POST'])

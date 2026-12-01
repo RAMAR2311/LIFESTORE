@@ -328,22 +328,37 @@
         <div class="collapse show mt-3" id="filtrosCollapse">
             <div class="card card-custom p-4 bg-light">
                 <form method="GET" action="{{ url_for('sales_bp.historial') }}" class="row align-items-end g-3">
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label class="form-label fw-bold text-brand-black small">Desde (Día)</label>
                         <input type="date" name="fecha_inicio" class="form-control border-0 shadow-sm" value="{{ fecha_inicio or '' }}">
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
                         <label class="form-label fw-bold text-brand-black small">Hasta (Límite)</label>
                         <input type="date" name="fecha_fin" class="form-control border-0 shadow-sm" value="{{ fecha_fin or '' }}">
                     </div>
-                    <div class="col-md-4">
+                    <div class="col-md-3">
+                        <label class="form-label fw-bold text-brand-black small">Método de Pago</label>
+                        <select name="metodo_pago" class="form-select border-0 shadow-sm fw-semibold" onchange="this.form.submit()">
+                            <option value="">-- Todos los Métodos --</option>
+                            <option value="efectivo" {% if filtro_metodo == 'efectivo' %}selected{% endif %}>💵 Efectivo</option>
+                            <option value="bancolombia" {% if filtro_metodo == 'bancolombia' %}selected{% endif %}>🏦 Bancolombia</option>
+                            <option value="nequi" {% if filtro_metodo == 'nequi' %}selected{% endif %}>📱 Nequi</option>
+                            <option value="daviplata" {% if filtro_metodo == 'daviplata' %}selected{% endif %}>📲 Daviplata</option>
+                            <option value="davivienda" {% if filtro_metodo == 'davivienda' %}selected{% endif %}>🏦 Davivienda</option>
+                            <option value="bold" {% if filtro_metodo == 'bold' %}selected{% endif %}>💳 Bold (Datáfono)</option>
+                            <option value="addi" {% if filtro_metodo == 'addi' %}selected{% endif %}>🛍️ Addi</option>
+                            <option value="sistecredito" {% if filtro_metodo == 'sistecredito' %}selected{% endif %}>🪪 Sistecrédito</option>
+                            <option value="mixto" {% if filtro_metodo == 'mixto' %}selected{% endif %}>🔀 Pago Mixto</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
                         <!-- El botón manda la alerta GET en color predominante Turquesa -->
                         <button type="submit" class="btn btn-blue w-100 rounded-3 shadow-sm fw-bold">
                             <i class="fa-solid fa-magnifying-glass me-2"></i>Aplicar Filtros
                         </button>
-                        {% if fecha_inicio or fecha_fin %}
+                        {% if fecha_inicio or fecha_fin or filtro_metodo %}
                         <div class="text-center mt-2">
-                            <a href="{{ url_for('sales_bp.historial') }}" class="text-muted small text-decoration-none border-bottom border-secondary">Borrar Rango Analítico</a>
+                            <a href="{{ url_for('sales_bp.historial') }}" class="text-muted small text-decoration-none border-bottom border-secondary">Borrar Filtros</a>
                         </div>
                         {% endif %}
                     </div>
@@ -375,9 +390,9 @@
                 <tr>
                     <th width="120">N° TIPO</th>
                     <th>FECHA DE COBRO</th>
+                    <th>CLIENTE (NOMBRE / CÉDULA / CELULAR)</th>
                     <th>CANAL DE VENTA</th>
-                    <th>VENDEDOR RESPONSABLE</th>
-                    <th>ASESOR</th>
+                    <th>VENDEDOR / ASESOR</th>
                     <th class="text-center">VÍA DE PAGO</th>
                     <th class="text-end">IMPORTE CERRADO</th>
                     <th class="text-center" width="160">AUDITAR</th>
@@ -394,12 +409,30 @@
                     {% set _ = metodos_usados.append(venta.metodo_pago) %}
                 {% endif %}
                 <tr class="venta-row" data-pagos="{{ metodos_usados|join(',') }}" data-branch="{{ (venta.branch.nombre if venta.branch else (venta.sucursal or 'Principal'))|lower }}">
-                    <td class="fw-bold text-brand-black align-middle">Ticket #{{ "%05d"|format(venta.id) }}</td>
+                    <td class="fw-bold text-brand-black align-middle">
+                        <div>{{ venta.numero_factura or ('Ticket #' ~ "%05d"|format(venta.id)) }}</div>
+                        <small class="text-muted">Ticket #{{ "%05d"|format(venta.id) }}</small>
+                    </td>
                     <td class="align-middle text-muted">
                         <div><i class="fa-regular fa-calendar text-brand-pink me-1"></i> {{ venta.fecha_venta.strftime('%Y-%m-%d a las %H:%M') }}</div>
                         <span class="badge bg-light text-secondary border px-2 py-0 mt-1 d-inline-flex align-items-center" style="font-size: 0.68rem;">
                             <i class="fa-solid fa-shop me-1 text-primary" style="font-size: 0.6rem;"></i>{{ venta.branch.nombre if venta.branch else (venta.sucursal or 'Principal') }}
                         </span>
+                    </td>
+                    <td class="align-middle">
+                        {% if venta.cliente %}
+                            <div class="fw-bold text-brand-black">
+                                <i class="fa-solid fa-user text-primary me-1"></i>{{ venta.cliente.nombre }}
+                            </div>
+                            <div class="small text-muted font-mono">
+                                <span>CC: <strong>{{ venta.cliente.documento or 'N/A' }}</strong></span>
+                                {% if venta.cliente.telefono %}
+                                <span class="ms-2"><i class="fa-solid fa-phone text-success me-1"></i><strong>{{ venta.cliente.telefono }}</strong></span>
+                                {% endif %}
+                            </div>
+                        {% else %}
+                            <span class="text-muted small">Consumidor Final</span>
+                        {% endif %}
                     </td>
                     <td class="align-middle">
                         {% if venta.canal_venta %}
@@ -411,13 +444,9 @@
                         {% endif %}
                     </td>
                     <td class="align-middle fw-semibold text-brand-black">
-                        <i class="fa-solid fa-user-circle text-muted me-1"></i> {{ venta.vendedor.nombre }}
-                    </td>
-                    <td class="align-middle fw-semibold text-brand-black">
+                        <div><i class="fa-solid fa-user-circle text-muted me-1"></i> {{ venta.vendedor.nombre if venta.vendedor else 'N/A' }}</div>
                         {% if venta.asesor %}
-                            <i class="fa-solid fa-user-tie text-muted me-1"></i> {{ venta.asesor.nombre }}
-                        {% else %}
-                            <span class="text-muted small">N/A</span>
+                            <small class="text-primary"><i class="fa-solid fa-user-tie me-1"></i> {{ venta.asesor.nombre }}</small>
                         {% endif %}
                     </td>
                     <td class="text-center align-middle">

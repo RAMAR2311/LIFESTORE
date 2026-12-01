@@ -809,9 +809,20 @@ def historial():
     # Si existen los args, los usa, de lo contrario colapsa a HOY por defecto
     fecha_inicio = request.args.get('fecha_inicio', hoy_bogota)
     fecha_fin = request.args.get('fecha_fin', hoy_bogota)
+    filtro_metodo = (request.args.get('metodo_pago') or '').strip().lower()
     
     # Optimización: eager loading (evita N+1 con joinedload)
-    query = Sale.query.options(joinedload(Sale.vendedor))
+    query = Sale.query.options(
+        joinedload(Sale.vendedor),
+        joinedload(Sale.cliente),
+        joinedload(Sale.branch),
+        joinedload(Sale.pagos)
+    )
+
+    if current_user.rol == 'vendedor' and current_user.branch_id:
+        query = query.filter(Sale.branch_id == current_user.branch_id)
+    elif current_user.rol in ['admin', 'coordinador'] and session.get('active_branch_id'):
+        query = query.filter(Sale.branch_id == int(session['active_branch_id']))
     
     # Motor de búsqueda por Rango Restricto
     if fecha_inicio:
@@ -822,6 +833,31 @@ def historial():
         fin_dt = datetime.strptime(fecha_fin, '%Y-%m-%d')
         # Sumar 1 día matemáticamente para incluir los registros hasta las 23:59:59 del último día
         query = query.filter(Sale.fecha_venta < fin_dt + timedelta(days=1))
+
+    if filtro_metodo:
+        if filtro_metodo == 'mixto':
+            query = query.filter(Sale.metodo_pago == 'mixto')
+        elif filtro_metodo == 'bold':
+            query = query.outerjoin(SalePayment).filter(
+                or_(
+                    Sale.metodo_pago.in_(['bold', 'bolt', 'tarjeta_credito']),
+                    SalePayment.metodo_pago.in_(['bold', 'bolt', 'tarjeta_credito'])
+                )
+            ).distinct()
+        elif filtro_metodo == 'sistecredito':
+            query = query.outerjoin(SalePayment).filter(
+                or_(
+                    Sale.metodo_pago.in_(['sistecredito', 'sitecredito']),
+                    SalePayment.metodo_pago.in_(['sistecredito', 'sitecredito'])
+                )
+            ).distinct()
+        else:
+            query = query.outerjoin(SalePayment).filter(
+                or_(
+                    Sale.metodo_pago == filtro_metodo,
+                    SalePayment.metodo_pago == filtro_metodo
+                )
+            ).distinct()
         
     # Todas las ventas para cálculo de totales
     todas_las_ventas = query.order_by(Sale.fecha_venta.desc()).all()
@@ -1046,7 +1082,8 @@ def historial():
                            total_otros=total_otros,
                            total_mixto=total_mixto,
                            fecha_inicio=fecha_inicio,
-                           fecha_fin=fecha_fin)
+                           fecha_fin=fecha_fin,
+                           filtro_metodo=filtro_metodo)
 
 
 @sales_bp.route('/exportar-excel', methods=['GET'])
