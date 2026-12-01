@@ -511,11 +511,11 @@ def enviar_desde_garantia(warranty_id):
         except ValueError:
             pass
 
-    # Datos del celular asociado a la garantía
+    # Datos del equipo/artículo asociado a la garantía
     prod = garantia.product
     imei = (prod.imei if (prod and prod.imei) else None) or getattr(garantia, 'imei_manual', None)
-    marca = prod.marca if prod else 'N/A'
-    modelo = prod.modelo_celular if prod else (garantia.nombre_manual or (prod.nombre if prod else 'Equipo Garantía'))
+    marca = (prod.marca if (prod and prod.marca) else ('Accesorio' if not garantia.es_celular else 'N/A'))
+    modelo = (prod.modelo_celular or prod.nombre) if prod else (garantia.nombre_manual or 'Artículo Garantía')
     color = prod.color if prod else None
 
     servicio = TechnicalService(

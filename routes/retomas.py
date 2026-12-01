@@ -5,7 +5,7 @@ import json
 import uuid
 from datetime import datetime
 import pandas as pd
-from flask import Blueprint, request, flash, redirect, render_template, url_for, jsonify, session, current_app
+from flask import Blueprint, request, flash, redirect, render_template, url_for, jsonify, session, current_app, send_file
 from flask_login import login_required, current_user
 from models import (
     db, Product, Retoma, obtener_hora_bogota, AuditLog, TechnicalService, 
@@ -1247,3 +1247,113 @@ def importar_masivo_deshacer(batch_id):
         flash(f'Error al deshacer el lote: {str(e)}', 'danger')
 
     return redirect(url_for('retomas_bp.importar_masivo'))
+
+
+@retomas_bp.route('/exportar-excel', methods=['GET'])
+@login_required
+@admin_required
+def exportar_retomas_excel():
+    """Exporta a Excel (.xlsx) todas las retomas actuales aplicando el filtro de sede y búsqueda activos."""
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from models import User, Sale
+
+    q = request.args.get('q', '').strip()
+    active_b_filter = int(session['active_branch_id']) if session.get('active_branch_id') else None
+
+    base_query = Retoma.query.options(
+        joinedload(Retoma.branch),
+        joinedload(Retoma.venta).joinedload(Sale.branch),
+        joinedload(Retoma.vendedor).joinedload(User.branch),
+        joinedload(Retoma.producto_generado).joinedload(Product.branch_stocks).joinedload(BranchStock.branch)
+    )
+    if active_b_filter:
+        base_query = base_query.filter(Retoma.branch_id == active_b_filter)
+
+    if q:
+        base_query = base_query.filter(
+            or_(
+                Retoma.marca.ilike(f'%{q}%'),
+                Retoma.modelo.ilike(f'%{q}%'),
+                Retoma.imei1.ilike(f'%{q}%'),
+                Retoma.imei2.ilike(f'%{q}%'),
+            )
+        )
+
+    retomas_list = base_query.order_by(Retoma.fecha_registro.desc()).all()
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Retomas'
+
+    headers = [
+        'ID', 'Marca', 'Referencia / Modelo', 'Capacidad', 'Batería',
+        'Local / Sede', 'Color', 'IMEI 1', 'IMEI 2', 'Proveedor',
+        'Asesores Recepción', 'Fecha Registro', 'Valor Retoma', 'Arreglos',
+        'Estado', 'OK Contabilidad', 'OK Venta', 'Observaciones'
+    ]
+    ws.append(headers)
+
+    header_fill = PatternFill(start_color='0F172A', end_color='0F172A', fill_type='solid')
+    header_font = Font(color='FFFFFF', bold=True)
+    for col_idx in range(1, len(headers) + 1):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal='center', vertical='center')
+
+    for r in retomas_list:
+        asesores_nom = ', '.join([a.nombre for a in r.asesores_recepcion_obj]) if r.asesores_recepcion_obj else ''
+        if r.estado == 'aprobado':
+            estado_txt = 'Aprobado en Inventario'
+        elif r.soporte_activo or r.estado == 'en_soporte':
+            estado_txt = 'En Taller'
+        else:
+            estado_txt = 'En Cuarentena / Pendiente'
+
+        row_vals = [
+            r.id,
+            r.marca or '',
+            r.modelo or '',
+            r.memoria or '',
+            r.bateria or '',
+            r.local_actual_nombre or '',
+            r.color or '',
+            str(r.imei1 or ''),
+            str(r.imei2 or ''),
+            r.proveedor or 'Cliente',
+            asesores_nom,
+            r.fecha_registro.strftime('%d/%m/%Y %I:%M %p') if r.fecha_registro else '',
+            float(r.valor_retoma or 0),
+            float(r.arreglos or 0),
+            estado_txt,
+            'OK' if r.ok_contabilidad else 'Pendiente',
+            'OK' if r.ok_venta else 'Pendiente',
+            r.observaciones or ''
+        ]
+        ws.append(row_vals)
+        row_num = ws.max_row
+        ws.cell(row=row_num, column=8).number_format = '@'
+        ws.cell(row=row_num, column=9).number_format = '@'
+        ws.cell(row=row_num, column=13).number_format = '#,##0'
+        ws.cell(row=row_num, column=14).number_format = '#,##0'
+
+    for col in ws.columns:
+        max_len = 0
+        col_letter = col[0].column_letter
+        for c in col:
+            val_len = len(str(c.value or ''))
+            if val_len > max_len:
+                max_len = val_len
+        ws.column_dimensions[col_letter].width = min(max(max_len + 4, 12), 40)
+
+    output = io.BytesIO()
+    wb.save(output)
+    output.seek(0)
+    fecha_str = obtener_hora_bogota().strftime('%Y%m%d_%H%M')
+    return send_file(
+        output,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        as_attachment=True,
+        download_name=f'retomas_lifestore_{fecha_str}.xlsx'
+    )

@@ -165,7 +165,7 @@
                                 <i class="fa-solid {% if w.replacement_product_id or w.resolution == 'Cambio Entregado' %}fa-rotate{% else %}fa-lock{% endif %}" style="font-size: 0.68rem;"></i>
                                 <span>{{ 'Cambio Entregado' if w.replacement_product_id else estado }}</span>
                             </span>
-                            {% if w.es_celular %}
+                            {% if w.es_celular or w.replacement_product_id %}
                                 {% set est_rec = w.estado_equipo_recibido or 'PENDIENTE' %}
                                 <div class="mt-1">
                                     {% if est_rec == 'EN_INVENTARIO' %}
@@ -216,6 +216,7 @@
                                             class="btn btn-sm btn-dark rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
                                             style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px; min-width: 74px;"
                                             data-warranty-id="{{ w.id }}"
+                                            data-es-celular="1"
                                             data-sale-id="{{ w.sale_id or '' }}"
                                             data-numero-factura="{{ w.factura_origen_display }}"
                                             data-cliente="{{ w.cliente_nombre_display }}"
@@ -242,10 +243,40 @@
                                         <span>Taller</span>
                                     </button>
                                 {% else %}
-                                    <!-- ACCESORIO: Botón compacto Reponer -->
+                                    <!-- ACCESORIO: Cambio (solo inventario accesorios) | Pérdida | Taller -->
+                                    <button type="button"
+                                            class="btn btn-sm btn-dark rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
+                                            style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px;"
+                                            data-warranty-id="{{ w.id }}"
+                                            data-es-celular="0"
+                                            data-sale-id="{{ w.sale_id or '' }}"
+                                            data-numero-factura="{{ w.factura_origen_display }}"
+                                            data-cliente="{{ w.cliente_nombre_display }}"
+                                            data-product-id="{{ w.product_id or '' }}"
+                                            data-branch-id="{{ (w.sale.branch_id if (w.sale and w.sale.branch_id) else w.branch_id) or '' }}"
+                                            data-branch-nombre="{{ w.sale.branch.nombre if (w.sale and w.sale.branch) else (w.branch.nombre if w.branch else 'Local Actual') }}"
+                                            data-asesor-id="{{ w.asesor_id or (w.sale.asesor_id if w.sale else '') }}"
+                                            data-asesor-nombre="{{ w.asesor.nombre if w.asesor else (w.sale.asesor.nombre if (w.sale and w.sale.asesor) else 'Turno Actual') }}"
+                                            data-nombre="{{ w.product.nombre if w.product else (w.nombre_manual or 'Accesorio en Garantía') }}"
+                                            data-imei=""
+                                            data-precio-original="{{ (w.product.precio_sugerido if w.product else 0)|float }}"
+                                            data-falla="{{ w.motivo_reportado or w.reason }}"
+                                            onclick="abrirModalDarCambioGarantia(this)"
+                                            title="Cambiar por otro producto del inventario de Accesorios (dejando el recibido en custodia)">
+                                        <i class="fa-solid fa-rotate" style="font-size: 0.68rem;"></i>
+                                        <span>Cambio</span>
+                                    </button>
                                     <button type="button"
                                             class="btn btn-sm btn-outline-danger rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
-                                            style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px; min-width: 76px;"
+                                            style="font-size: 0.72rem; padding: 0 0.55rem; height: 27px;"
+                                            data-bs-toggle="modal" data-bs-target="#modalDerivarSoporte{{ w.id }}"
+                                            title="Enviar accesorio a Soporte Técnico / Taller">
+                                        <i class="fa-solid fa-screwdriver-wrench" style="font-size: 0.68rem;"></i>
+                                        <span>Taller</span>
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-secondary rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
+                                            style="font-size: 0.72rem; padding: 0 0.55rem; height: 27px;"
                                             data-warranty-id="{{ w.id }}"
                                             data-sale-id="{{ w.factura_origen_display }}"
                                             data-product-id="{{ w.product_id or '' }}"
@@ -255,9 +286,9 @@
                                             data-nombre="{{ w.product.nombre if w.product else (w.nombre_manual or 'Accesorio') }}"
                                             data-falla="{{ w.motivo_reportado or w.reason }}"
                                             onclick="abrirModalPerdidaGarantia(this)"
-                                            title="Registrar pérdida del accesorio dañado y reponer 1 unidad nueva del stock">
-                                        <i class="fa-solid fa-arrows-rotate" style="font-size: 0.68rem;"></i>
-                                        <span>Reponer</span>
+                                            title="Mandar directamente a Pérdidas y reponer 1 unidad del stock">
+                                        <i class="fa-solid fa-heart-crack" style="font-size: 0.68rem;"></i>
+                                        <span>Pérdida</span>
                                     </button>
                                 {% endif %}
                                 <button type="button"
@@ -268,14 +299,14 @@
                                     <i class="fa-solid fa-check" style="font-size: 0.68rem;"></i>
                                     <span>Entregar</span>
                                 </button>
-                            {% elif w.es_celular and (w.estado_equipo_recibido or 'PENDIENTE') not in ['EN_INVENTARIO', 'NO_REPARABLE'] %}
-                                <!-- CELULAR RECIBIDO EN GARANTÍA PENDIENTE DE DESTINO (incluso después de Cambio Entregado) -->
+                            {% elif (w.replacement_product_id or w.es_celular) and (w.estado_equipo_recibido or 'PENDIENTE') not in ['EN_INVENTARIO', 'NO_REPARABLE'] %}
+                                <!-- EQUIPO O ACCESORIO RECIBIDO EN GARANTÍA PENDIENTE DE DESTINO (incluso después de Cambio Entregado) -->
                                 {% if (w.estado_equipo_recibido or 'PENDIENTE') != 'EN_TALLER' %}
                                 <button type="button"
                                         class="btn btn-sm btn-outline-danger rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
                                         style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px;"
                                         data-bs-toggle="modal" data-bs-target="#modalDerivarSoporte{{ w.id }}"
-                                        title="Enviar equipo recibido a Soporte Técnico / Taller">
+                                        title="Enviar artículo recibido a Soporte Técnico / Taller">
                                     <i class="fa-solid fa-screwdriver-wrench" style="font-size: 0.68rem;"></i>
                                     <span>Taller</span>
                                 </button>
@@ -284,7 +315,8 @@
                                         class="btn btn-sm btn-success rounded-pill fw-semibold shadow-sm text-nowrap d-inline-flex align-items-center justify-content-center gap-1"
                                         style="font-size: 0.72rem; padding: 0 0.6rem; height: 27px;"
                                         data-warranty-id="{{ w.id }}"
-                                        data-nombre="{{ w.product.nombre if w.product else (w.nombre_manual or 'Equipo Garantía') }}"
+                                        data-es-celular="{{ '1' if w.es_celular else '0' }}"
+                                        data-nombre="{{ w.product.nombre if w.product else (w.nombre_manual or 'Artículo Garantía') }}"
                                         data-imei="{{ w.imei_display or '' }}"
                                         data-color="{{ w.product.color if w.product else '' }}"
                                         data-memoria="{{ w.product.memoria if w.product else '' }}"
@@ -294,7 +326,7 @@
                                         data-sugerido="{{ (w.product.precio_sugerido if w.product else 0)|int }}"
                                         data-branch-id="{{ w.branch_id or '' }}"
                                         onclick="abrirModalReingresarGarantia(this)"
-                                        title="Enviar equipo recibido al Inventario de Celulares o dar de baja">
+                                        title="Enviar artículo recibido al Inventario o dar de baja">
                                     <i class="fa-solid fa-boxes-stacked" style="font-size: 0.68rem;"></i>
                                     <span>A Inventario</span>
                                 </button>
@@ -1149,48 +1181,44 @@
                         <div class="text-muted mt-1"><strong>Motivo / Falla reportada:</strong> <span id="cambioGarLblFalla"></span></div>
                     </div>
 
-                    <!-- 2. Buscador y Selector Dinámico de Celular de Reemplazo -->
+                    <!-- 2. Buscador Escribible y Selector Estricto por Categoría (Celulares vs Accesorios) -->
                     <div class="p-3 bg-primary-subtle bg-opacity-10 rounded-3 border border-primary-subtle mb-3">
-                        <label class="form-label small fw-bold text-dark mb-2">
-                            <span class="badge bg-primary text-white me-1"><i class="fa-solid fa-mobile-screen-button me-1"></i>2. EQUIPO DE REEMPLAZO A ENTREGAR</span>
-                            Selecciona o busca el celular disponible en inventario *
-                        </label>
-
-                        <div class="input-group input-group-sm mb-2 shadow-sm">
-                            <span class="input-group-text bg-white text-muted"><i class="fa-solid fa-magnifying-glass"></i></span>
-                            <input type="text" id="cambioGarSearchCelular" class="form-control"
-                                   placeholder="Filtrar por modelo, IMEI, memoria, color o sede (ej: iPhone 15, 3582...)"
-                                   autocomplete="off"
-                                   oninput="filtrarSelectCelularesCambio(this.value)">
-                            <button class="btn btn-outline-secondary bg-white" type="button" onclick="document.getElementById('cambioGarSearchCelular').value=''; filtrarSelectCelularesCambio('');" title="Limpiar filtro">
-                                <i class="fa-solid fa-xmark"></i>
-                            </button>
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                            <label class="form-label small fw-bold text-dark mb-0">
+                                <span class="badge bg-primary text-white me-1"><i class="fa-solid fa-rotate me-1"></i>2. PRODUCTO DE REEMPLAZO A ENTREGAR</span>
+                                <span id="cambioGarTipoTexto">Escribe para buscar el producto disponible en inventario *</span>
+                            </label>
+                            <span class="badge bg-white text-primary border border-primary-subtle rounded-pill px-2.5 py-1" id="cambioGarScopeBadge"></span>
                         </div>
 
-                        <select name="replacement_product_id" id="cambioGarSelectProduct" class="form-select form-select-sm fw-semibold border-primary shadow-sm" required onchange="actualizarInfoEquipoReemplazo(this)">
-                            <option value="">-- Seleccionar Celular Activo en Stock ({{ celulares_disponibles|length }} disponibles) --</option>
-                            {% for cel in celulares_disponibles %}
-                            {% set sede_info = sede_celular_map.get(cel.id, {}) %}
-                            {% set sede_nom = sede_info.get('branch_nombre', 'Inventario') %}
-                            {% set sede_id_cel = sede_info.get('branch_id', '') %}
-                            <option value="{{ cel.id }}"
-                                    data-nombre="{{ cel.nombre }}"
-                                    data-imei="{{ cel.imei or cel.sku }}"
-                                    data-memoria="{{ cel.memoria or '' }}"
-                                    data-color="{{ cel.color or '' }}"
-                                    data-bateria="{{ (cel.bateria|string)|replace('%', '') if cel.bateria else '' }}"
-                                    data-estado="{{ cel.estado_celular or 'Nuevo' }}"
-                                    data-precio-sugerido="{{ (cel.precio_sugerido or 0)|float }}"
-                                    data-precio-minimo="{{ (cel.precio_minimo or 0)|float }}"
-                                    data-precio-costo="{{ (cel.precio_costo or 0)|float }}"
-                                    data-sede-nombre="{{ sede_nom }}"
-                                    data-sede-id="{{ sede_id_cel }}">
-                                [{{ sede_nom }}] {{ cel.nombre }} {% if cel.memoria %}({{ cel.memoria }}){% endif %} {% if cel.color %}- {{ cel.color }}{% endif %} | IMEI: {{ cel.imei or cel.sku }} | Sugerido: ${{ (cel.precio_sugerido or 0)|cop|replace(',', '.') }}
-                            </option>
-                            {% endfor %}
-                        </select>
+                        <input type="hidden" name="replacement_product_id" id="cambioGarProductIdHidden" required>
+                        <div class="position-relative">
+                            <div class="input-group input-group-sm shadow-sm">
+                                <span class="input-group-text bg-white text-muted"><i class="fa-solid fa-magnifying-glass"></i></span>
+                                <input type="text" id="cambioGarSearchInput" data-custom-search="true"
+                                       class="form-control fw-semibold"
+                                       placeholder="Escribe nombre, SKU, IMEI, modelo o sede para filtrar al instante..."
+                                       autocomplete="off"
+                                       oninput="filtrarDropdownCambioGarantia(this.value)"
+                                       onfocus="filtrarDropdownCambioGarantia(this.value)">
+                                <button class="btn btn-outline-secondary bg-white" type="button" onclick="limpiarBuscadorCambioGarantia()" title="Limpiar selección">
+                                    <i class="fa-solid fa-xmark"></i>
+                                </button>
+                            </div>
+                            <div id="cambioGarDropdown" class="list-group position-absolute w-100 shadow-lg border rounded-3 mt-1 d-none"
+                                 style="z-index: 1075; max-height: 250px; overflow-y: auto; background: #fff;">
+                            </div>
+                        </div>
 
-                        <!-- Tarjeta de Referencia del Equipo Seleccionado -->
+                        <!-- Selector de Variante (si el accesorio elegido tiene variantes) -->
+                        <div id="cambioGarVarianteBox" class="mt-2 d-none">
+                            <label class="form-label extra-small fw-bold text-primary mb-1">Variante / Color / Referencia *</label>
+                            <select name="replacement_variant_id" id="cambioGarVariantSelect" class="form-select form-select-sm border-primary" onchange="actualizarInfoVarianteCambio(this)">
+                                <option value="">-- Seleccionar Variante --</option>
+                            </select>
+                        </div>
+
+                        <!-- Tarjeta de Referencia del Producto Seleccionado -->
                         <div id="cambioGarInfoBox" class="mt-2 p-2.5 bg-white rounded-3 border d-none small">
                             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                                 <div>
@@ -1265,6 +1293,42 @@
 <script>
     const URL_DAR_CAMBIO_GARANTIA_TPL = "{{ url_for('warranties_bp.dar_cambio_garantia', id=999999999) }}";
 
+    const CELULARES_CAMBIO_LIST = [
+        {% for cel in celulares_disponibles %}
+        {% set sede_info = sede_celular_map.get(cel.id, {}) %}
+        {
+            id: {{ cel.id }},
+            tipo: 'celular',
+            nombre: {{ (cel.nombre or '')|tojson }},
+            code: {{ (cel.imei or cel.sku or '')|tojson }},
+            memoria: {{ (cel.memoria or '')|tojson }},
+            color: {{ (cel.color or '')|tojson }},
+            sede_nombre: {{ (sede_info.get('branch_nombre', 'Inventario'))|tojson }},
+            precio_sugerido: {{ (cel.precio_sugerido or 0)|float }},
+            stock: 1,
+            variantes: []
+        }{% if not loop.last %},{% endif %}
+        {% endfor %}
+    ];
+
+    const ACCESORIOS_CAMBIO_LIST = {{ accesorios_cambio_data|tojson|safe }};
+    let cambioEsCelularActual = true;
+    let cambioItemSeleccionadoActual = null;
+
+    function normCambioStr(s) {
+        return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    }
+
+    CELULARES_CAMBIO_LIST.forEach(c => {
+        c._search = normCambioStr(`${c.nombre} ${c.code} ${c.memoria} ${c.color} ${c.sede_nombre}`);
+    });
+    ACCESORIOS_CAMBIO_LIST.forEach(a => {
+        a.tipo = 'accesorio';
+        a.code = a.sku || '';
+        const varsTxt = (a.variantes || []).map(v => v.nombre).join(' ');
+        a._search = normCambioStr(`${a.nombre} ${a.code} ${a.code.replace(/-/g, '')} ${a.sede_nombre} ${varsTxt}`);
+    });
+
     function formatearInputMilesCambio(inp) {
         const digits = (inp.value || '').replace(/\D/g, '');
         if (!digits || digits === '0') {
@@ -1275,49 +1339,143 @@
         inp.value = isNaN(num) ? '0' : num.toLocaleString('es-CO');
     }
 
-    function filtrarSelectCelularesCambio(rawQuery) {
-        const sel = document.getElementById('cambioGarSelectProduct');
-        if (!sel) return;
-        const q = (rawQuery || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-        const tokens = q.split(/\s+/).filter(Boolean);
-
-        Array.from(sel.options).forEach((opt, idx) => {
-            if (idx === 0) {
-                opt.hidden = false;
-                return;
-            }
-            const textNorm = (opt.textContent || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-            const matches = tokens.every(t => textNorm.includes(t));
-            opt.hidden = !matches;
-        });
+    function obtenerListaCambioActiva() {
+        return cambioEsCelularActual ? CELULARES_CAMBIO_LIST : ACCESORIOS_CAMBIO_LIST;
     }
 
-    function actualizarInfoEquipoReemplazo(sel) {
-        const box = document.getElementById('cambioGarInfoBox');
-        if (!sel || !sel.value) {
-            if (box) box.classList.add('d-none');
+    function limpiarBuscadorCambioGarantia() {
+        document.getElementById('cambioGarProductIdHidden').value = '';
+        const inp = document.getElementById('cambioGarSearchInput');
+        if (inp) {
+            inp.value = '';
+            inp.focus();
+        }
+        const varBox = document.getElementById('cambioGarVarianteBox');
+        const varSel = document.getElementById('cambioGarVariantSelect');
+        if (varBox) varBox.classList.add('d-none');
+        if (varSel) {
+            varSel.required = false;
+            varSel.innerHTML = '<option value="">-- Seleccionar Variante --</option>';
+        }
+        const infoBox = document.getElementById('cambioGarInfoBox');
+        if (infoBox) infoBox.classList.add('d-none');
+        cambioItemSeleccionadoActual = null;
+        filtrarDropdownCambioGarantia('');
+    }
+
+    function seleccionarItemCambioGarantia(itemId) {
+        const lista = obtenerListaCambioActiva();
+        const item = lista.find(x => x.id === itemId);
+        if (!item) return;
+        cambioItemSeleccionadoActual = item;
+
+        document.getElementById('cambioGarProductIdHidden').value = item.id;
+        document.getElementById('cambioGarSearchInput').value = `[${item.sede_nombre}] ${item.nombre} (${item.code})`;
+        document.getElementById('cambioGarDropdown').classList.add('d-none');
+
+        const varBox = document.getElementById('cambioGarVarianteBox');
+        const varSel = document.getElementById('cambioGarVariantSelect');
+        if (!cambioEsCelularActual && item.variantes && item.variantes.length > 0) {
+            varBox.classList.remove('d-none');
+            varSel.required = true;
+            varSel.innerHTML = '<option value="">-- Seleccionar Variante / Color --</option>';
+            item.variantes.forEach(v => {
+                varSel.innerHTML += `<option value="${v.id}" data-precio="${v.precio_sugerido}" data-sede="${v.branch_nombre}">${v.nombre} (${v.branch_nombre} · ${v.stock} uds.)</option>`;
+            });
+            if (item.variantes.length === 1) {
+                varSel.value = item.variantes[0].id;
+            }
+        } else {
+            varBox.classList.add('d-none');
+            varSel.required = false;
+            varSel.innerHTML = '<option value="">-- Sin variantes --</option>';
+        }
+
+        document.getElementById('cambioGarSelNombre').textContent = item.nombre + (item.memoria ? ` (${item.memoria})` : '');
+        document.getElementById('cambioGarSelImei').textContent = cambioEsCelularActual ? `IMEI: ${item.code}` : `SKU: ${item.code} · Stock: ${item.stock}`;
+        document.getElementById('cambioGarSelSede').textContent = `📍 ${item.sede_nombre}`;
+        document.getElementById('cambioGarSelPrecio').textContent = `$${Math.round(item.precio_sugerido || 0).toLocaleString('es-CO')}`;
+        document.getElementById('cambioGarInfoBox').classList.remove('d-none');
+    }
+
+    function actualizarInfoVarianteCambio(sel) {
+        if (!sel || !sel.value || !cambioItemSeleccionadoActual) return;
+        const opt = sel.options[sel.selectedIndex];
+        const precio = parseFloat(opt.getAttribute('data-precio') || '0');
+        const sede = opt.getAttribute('data-sede') || '';
+        if (precio > 0) {
+            document.getElementById('cambioGarSelPrecio').textContent = `$${Math.round(precio).toLocaleString('es-CO')}`;
+        }
+        if (sede) {
+            document.getElementById('cambioGarSelSede').textContent = `📍 ${sede}`;
+        }
+    }
+
+    function filtrarDropdownCambioGarantia(rawQuery) {
+        const dropdown = document.getElementById('cambioGarDropdown');
+        if (!dropdown) return;
+        const lista = obtenerListaCambioActiva();
+        const q = normCambioStr(rawQuery).trim();
+        const tokens = q.split(/[\s\-]+/).filter(Boolean);
+
+        const matches = [];
+        for (let i = 0; i < lista.length; i++) {
+            const it = lista[i];
+            if (!tokens.length || tokens.every(t => it._search.includes(t))) {
+                matches.push(it);
+                if (matches.length >= 40) break;
+            }
+        }
+
+        if (matches.length === 0) {
+            dropdown.innerHTML = `<div class="p-3 text-center text-muted small">
+                <i class="fa-solid fa-magnifying-glass-minus me-1"></i>
+                No hay ${cambioEsCelularActual ? 'celulares' : 'accesorios'} disponibles con stock para "<strong>${rawQuery}</strong>".
+            </div>`;
+            dropdown.classList.remove('d-none');
             return;
         }
-        const opt = sel.options[sel.selectedIndex];
-        const nombre = opt.dataset.nombre || '';
-        const imei = opt.dataset.imei || '';
-        const sede = opt.dataset.sedeNombre || '';
-        const precioSug = parseFloat(opt.dataset.precioSugerido || '0') || 0;
 
-        document.getElementById('cambioGarSelNombre').textContent = nombre;
-        document.getElementById('cambioGarSelImei').textContent = `IMEI: ${imei}`;
-        document.getElementById('cambioGarSelSede').textContent = `📍 ${sede}`;
-        document.getElementById('cambioGarSelPrecio').textContent = `$${Math.round(precioSug).toLocaleString('es-CO')}`;
-        if (box) box.classList.remove('d-none');
+        let html = '';
+        matches.forEach(m => {
+            const precioFmt = Math.round(m.precio_sugerido || 0).toLocaleString('es-CO');
+            const subInfo = cambioEsCelularActual
+                ? `${m.memoria ? m.memoria + ' · ' : ''}${m.color ? m.color + ' · ' : ''}IMEI: ${m.code}`
+                : `SKU: ${m.code} · Stock: ${m.stock} uds.`;
+            html += `
+                <button type="button" class="list-group-item list-group-item-action py-2 px-3 text-start border-bottom"
+                        onclick="seleccionarItemCambioGarantia(${m.id})">
+                    <div class="d-flex justify-content-between align-items-center gap-2">
+                        <span class="fw-bold text-dark small">${m.nombre}</span>
+                        <span class="badge bg-light text-primary border">${m.sede_nombre}</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mt-1" style="font-size: 0.74rem;">
+                        <span class="text-muted font-mono">${subInfo}</span>
+                        <span class="text-success fw-bold">$${precioFmt}</span>
+                    </div>
+                </button>
+            `;
+        });
+        dropdown.innerHTML = html;
+        dropdown.classList.remove('d-none');
     }
+
+    document.addEventListener('click', function(e) {
+        const dd = document.getElementById('cambioGarDropdown');
+        const inp = document.getElementById('cambioGarSearchInput');
+        if (dd && inp && !dd.contains(e.target) && e.target !== inp && !e.target.closest('[onclick="limpiarBuscadorCambioGarantia()"]')) {
+            dd.classList.add('d-none');
+        }
+    });
 
     function abrirModalDarCambioGarantia(btn) {
         const wId = btn.dataset.warrantyId;
+        const esCelular = btn.dataset.esCelular === '1';
+        cambioEsCelularActual = esCelular;
+
         const numFac = btn.dataset.numeroFactura || ('#' + btn.dataset.saleId);
         const cliente = btn.dataset.cliente || 'Consumidor Final';
-        const branchId = btn.dataset.branchId || '';
         const branchNombre = btn.dataset.branchNombre || 'Principal';
-        const asesorId = btn.dataset.asesorId || '';
         const nombre = btn.dataset.nombre || '';
         const imei = btn.dataset.imei || '';
         const falla = btn.dataset.falla || '';
@@ -1331,29 +1489,46 @@
         document.getElementById('cambioGarLblSede').textContent = branchNombre;
         document.getElementById('cambioGarLblFalla').textContent = falla;
 
-        const searchInp = document.getElementById('cambioGarSearchCelular');
-        if (searchInp) searchInp.value = '';
-        filtrarSelectCelularesCambio('');
+        const lista = obtenerListaCambioActiva();
+        document.getElementById('cambioGarTipoTexto').textContent = esCelular
+            ? 'Escribe para buscar el celular disponible en inventario *'
+            : 'Escribe para buscar el accesorio disponible en inventario *';
+        document.getElementById('cambioGarScopeBadge').textContent = esCelular
+            ? `Solo Celulares (${lista.length})`
+            : `Solo Accesorios (${lista.length})`;
+        document.getElementById('cambioGarSearchInput').placeholder = esCelular
+            ? 'Escribe modelo, IMEI, memoria, color o sede (ej: iPhone 15, 3582...)'
+            : 'Escribe nombre, SKU o variante del accesorio (ej: cargador, vidrio, airpods...)';
 
-        const selProd = document.getElementById('cambioGarSelectProduct');
-        if (selProd) selProd.value = '';
-        actualizarInfoEquipoReemplazo(selProd);
+        document.getElementById('cambioGarProductIdHidden').value = '';
+        document.getElementById('cambioGarSearchInput').value = '';
+        document.getElementById('cambioGarDropdown').classList.add('d-none');
+        document.getElementById('cambioGarVarianteBox').classList.add('d-none');
+        document.getElementById('cambioGarVariantSelect').required = false;
+        document.getElementById('cambioGarInfoBox').classList.add('d-none');
+        cambioItemSeleccionadoActual = null;
 
         const excInp = document.getElementById('cambioGarExcedenteInput');
         if (excInp) excInp.value = '0';
-
-        const selBranch = document.getElementById('cambioGarBranchId');
-        if (selBranch && branchId) selBranch.value = branchId;
-
-        const selAsesor = document.getElementById('cambioGarAsesorId');
-        if (selAsesor) selAsesor.value = asesorId || '';
-
         const notaInp = document.getElementById('cambioGarNota');
         if (notaInp) notaInp.value = '';
 
         const modalEl = document.getElementById('modalDarCambioGarantia');
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
+
+    document.getElementById('formDarCambioGarantia')?.addEventListener('submit', function(e) {
+        const pid = (document.getElementById('cambioGarProductIdHidden')?.value || '').trim();
+        if (!pid) {
+            e.preventDefault();
+            alert('Por favor busca y selecciona de la lista el producto de reemplazo antes de confirmar.');
+            const inp = document.getElementById('cambioGarSearchInput');
+            if (inp) {
+                inp.focus();
+                filtrarDropdownCambioGarantia(inp.value);
+            }
+        }
+    });
 </script>
 
 <!-- Modal Compartido: Enviar Equipo Recibido en Garantía a Inventario (o Baja) -->
@@ -1393,7 +1568,7 @@
                         </div>
                     </div>
 
-                    <div class="row g-2 mb-3">
+                    <div class="row g-2 mb-3" id="reingGarSpecsCelularBox">
                         <div class="col-4">
                             <label class="form-label extra-small fw-bold">Capacidad</label>
                             <input type="text" name="memoria" id="reingGarMemoria" class="form-control form-control-sm" placeholder="128GB">
@@ -1459,8 +1634,11 @@
         document.getElementById('formReingresarGarantia').action = URL_REINGRESAR_GARANTIA_TPL.replace('999999999', wId);
         document.getElementById('formBajaGarantia').action = URL_BAJA_GARANTIA_TPL.replace('999999999', wId);
 
-        document.getElementById('reingGarLblNombre').textContent = `Garantía #${wId}: ${btn.dataset.nombre || 'Equipo'}`;
-        document.getElementById('reingGarLblImei').textContent = btn.dataset.imei ? `IMEI: ${btn.dataset.imei}` : 'Sin IMEI registrado';
+        const isCel = btn.dataset.esCelular !== '0';
+        const specsBox = document.getElementById('reingGarSpecsCelularBox');
+        if (specsBox) specsBox.style.display = isCel ? '' : 'none';
+        document.getElementById('reingGarLblNombre').textContent = `Garantía #${wId}: ${btn.dataset.nombre || 'Artículo'}`;
+        document.getElementById('reingGarLblImei').textContent = btn.dataset.imei ? `IMEI: ${btn.dataset.imei}` : (isCel ? 'Sin IMEI registrado' : 'Accesorio en garantía');
 
         if (btn.dataset.branchId) {
             const selB = document.getElementById('reingGarBranchId');
