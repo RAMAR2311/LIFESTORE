@@ -401,17 +401,17 @@
 {% for s in servicios %}
 <div class="modal fade" id="modalGestionarServicio{{ s.id }}" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header border-bottom py-3">
+        <div class="modal-content border-0 shadow-lg rounded-4 d-flex flex-column" style="max-height: 90vh; overflow: hidden;">
+            <div class="modal-header border-bottom py-3 flex-shrink-0">
                 <h6 class="modal-title fw-bold text-brand-black">
                     <i class="fa-solid fa-screwdriver-wrench text-primary me-2"></i>
                     Gestionar Servicio Técnico #{{ s.id }}
                 </h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form method="POST" action="{{ url_for('support_bp.actualizar_estado', id=s.id) }}">
+            <form method="POST" action="{{ url_for('support_bp.actualizar_estado', id=s.id) }}" class="d-flex flex-column m-0" style="min-height: 0; flex: 1 1 auto; overflow: hidden;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <div class="modal-body py-3">
+                <div class="modal-body py-3" style="overflow-y: auto; -webkit-overflow-scrolling: touch;">
                     <!-- Resumen del Equipo -->
                     <div class="p-3 bg-light rounded-3 border mb-3 small">
                         <div class="d-flex justify-content-between align-items-center mb-1">
@@ -525,7 +525,7 @@
                         <textarea name="solucion_aplicada" class="form-control form-control-sm" rows="2" placeholder="Ej: Se instaló nuevo módulo OLED original y batería...">{{ s.solucion_aplicada or '' }}</textarea>
                     </div>
                 </div>
-                <div class="modal-footer border-top py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="modal-footer border-top py-2 d-flex justify-content-between align-items-center flex-wrap gap-2 flex-shrink-0">
                     <div class="d-flex gap-1">
                         {% if not s.sale_id and s.origen != 'RETOMA' %}
                         <a href="{{ url_for('sales_bp.caja_visual', support_id=s.id) }}" class="btn btn-success rounded-pill btn-sm px-3 fw-bold">

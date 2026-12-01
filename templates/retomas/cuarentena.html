@@ -259,14 +259,14 @@
 <div class="modal fade text-start text-wrap" id="modalEditarRetoma{{ r.id }}" tabindex="-1" aria-hidden="true"
     style="white-space: normal;">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-warning text-dark border-0">
+        <div class="modal-content border-0 shadow-lg d-flex flex-column" style="max-height: 90vh; overflow: hidden;">
+            <div class="modal-header bg-warning text-dark border-0 flex-shrink-0">
                 <h5 class="modal-title fw-bold"><i class="fa-solid fa-pen-to-square me-2"></i> Editar Retoma</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form action="{{ url_for('retomas_bp.editar_retoma', id=r.id) }}" method="POST">
+            <form action="{{ url_for('retomas_bp.editar_retoma', id=r.id) }}" method="POST" class="d-flex flex-column m-0" style="min-height: 0; flex: 1 1 auto; overflow: hidden;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                <div class="modal-body p-4">
+                <div class="modal-body p-4" style="overflow-y: auto; -webkit-overflow-scrolling: touch;">
                     <div class="row g-3 mb-3">
                         <div class="col-md-6">
                             <label class="form-label fw-bold">Marca</label>
@@ -319,7 +319,7 @@
                             rows="2">{{ r.observaciones or '' }}</textarea>
                     </div>
                 </div>
-                <div class="modal-footer bg-light border-0">
+                <div class="modal-footer bg-light border-0 flex-shrink-0">
                     <button type="button" class="btn btn-secondary rounded-pill px-4"
                         data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-warning rounded-pill px-4 fw-bold shadow-sm">Guardar
@@ -335,16 +335,16 @@
 <div class="modal fade text-start text-wrap" id="modalAprobar{{ r.id }}" tabindex="-1" aria-hidden="true"
     style="white-space: normal;">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-primary text-white border-0">
+        <div class="modal-content border-0 shadow-lg d-flex flex-column" style="max-height: 90vh; overflow: hidden;">
+            <div class="modal-header bg-primary text-white border-0 flex-shrink-0">
                 <h5 class="modal-title fw-bold"><i class="fa-solid fa-boxes-packing me-2"></i> Ingresar al Inventario
                 </h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
                     aria-label="Close"></button>
             </div>
-            <form action="{{ url_for('retomas_bp.aprobar_retoma', id=r.id) }}" method="POST">
+            <form action="{{ url_for('retomas_bp.aprobar_retoma', id=r.id) }}" method="POST" class="d-flex flex-column m-0" style="min-height: 0; flex: 1 1 auto; overflow: hidden;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-                <div class="modal-body p-4">
+                <div class="modal-body p-4" style="overflow-y: auto; -webkit-overflow-scrolling: touch;">
                     <div class="alert alert-info border-0 small py-2 mb-4">
                         Al confirmar, este equipo se convertirá en un producto disponible para la venta en el módulo de
                         celulares.
@@ -438,7 +438,7 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-0 bg-light">
+                <div class="modal-footer border-0 bg-light flex-shrink-0">
                     <button type="button" class="btn btn-secondary rounded-pill px-4"
                         data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold" data-id="{{ r.id }}"

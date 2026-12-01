@@ -429,9 +429,9 @@
             `No afectará ventas ni clientes facturados en Caja.`
         );
         if (!paso1) return false;
-        const confirmTxt = prompt(`SEGUNDA CONFIRMACIÓN DE SEGURIDAD:\nEscribe REVERTIR para confirmar la eliminación del Lote #${loteId}:`);
-        if (confirmTxt === null || confirmTxt.trim().toUpperCase() !== 'REVERTIR') {
-            alert('Reversión cancelada. Debes escribir exactamente REVERTIR para ejecutarla.');
+        const confirmTxt = prompt(`SEGUNDA CONFIRMACIÓN DE SEGURIDAD:\nIngresa el PIN de seguridad (1234) para confirmar la eliminación del Lote #${loteId}:`);
+        if (confirmTxt === null || confirmTxt.trim() !== '1234') {
+            alert('PIN incorrecto. Reversión cancelada.');
             return false;
         }
         return true;
