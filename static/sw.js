@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lifestore-app-v29';
+const CACHE_NAME = 'lifestore-app-v30';
 const ASSETS_TO_CACHE = [
     '/manifest.json',
     '/static/manifest.json',
@@ -47,10 +47,10 @@ self.addEventListener('fetch', (event) => {
 
     // Solo cachear activos estáticos reales (CSS, JS, imágenes, fuentes o en /static/)
     // NUNCA cachear páginas HTML dinámicas ni rutas del servidor
-    const isStaticAsset = url.pathname.startsWith('/static/') || 
-                          url.hostname.includes('cdnjs.cloudflare.com') || 
-                          url.hostname.includes('cdn.jsdelivr.net') ||
-                          /\.(png|jpg|jpeg|svg|ico|css|js|woff2?)$/i.test(url.pathname);
+    const isStaticAsset = url.pathname.startsWith('/static/') ||
+        url.hostname.includes('cdnjs.cloudflare.com') ||
+        url.hostname.includes('cdn.jsdelivr.net') ||
+        /\.(png|jpg|jpeg|svg|ico|css|js|woff2?)$/i.test(url.pathname);
 
     if (!isStaticAsset) {
         // Peticiones de navegación / HTML / API van directo a la red (sin cache)
@@ -66,7 +66,7 @@ self.addEventListener('fetch', (event) => {
                 if (response && response.status === 200 && response.type === 'basic') {
                     const responseClone = response.clone();
                     caches.open(CACHE_NAME).then((cache) => {
-                        cache.put(event.request, responseClone).catch(() => {});
+                        cache.put(event.request, responseClone).catch(() => { });
                     });
                 }
                 return response;

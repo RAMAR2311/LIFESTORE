@@ -2406,8 +2406,12 @@
     <div class="modal fade" id="modalGatekeeperLegal" data-bs-backdrop="static" data-bs-keyboard="false"
         tabindex="-1" aria-labelledby="modalGatekeeperLegalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-            <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
-                <div class="modal-header border-0 p-4 pb-3"
+            <form id="formFirmaLegal" method="POST" action="{{ url_for('legal_bp.firmar_acuerdo') }}"
+                class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="signature_data" id="gatekeeper_signature_data">
+
+                <div class="modal-header border-0 p-4 pb-3 flex-shrink-0"
                     style="background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%); color: white;">
                     <div class="d-flex align-items-center gap-3">
                         <span class="d-inline-flex align-items-center justify-content-center rounded-circle"
@@ -2422,11 +2426,7 @@
                     </div>
                 </div>
 
-                <form id="formFirmaLegal" method="POST" action="{{ url_for('legal_bp.firmar_acuerdo') }}">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <input type="hidden" name="signature_data" id="gatekeeper_signature_data">
-
-                    <div class="modal-body p-4">
+                <div class="modal-body p-4" style="overflow-y: auto; -webkit-overflow-scrolling: touch;">
                         <div class="alert alert-light border rounded-3 small text-secondary mb-3 d-flex gap-2">
                             <i class="fa-solid fa-shield-halved text-danger fs-5 mt-1"></i>
                             <div>
@@ -2529,20 +2529,19 @@
                         </div>
                     </div>
 
-                    <div class="modal-footer border-0 p-4 pt-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                        <a id="btnLeerTerminosCondiciones" href="{{ url_for('legal_bp.acuerdo_datos') }}"
-                            class="btn btn-outline-secondary btn-sm rounded-pill px-3">
-                            <i class="fa-solid fa-book-open me-1"></i> Leer Términos y Condiciones
-                        </a>
-                        <button type="submit" id="btnSubmitLegal"
-                            class="btn btn-secondary rounded-pill px-4 fw-bold shadow-sm"
-                            style="background-color: #94A3B8; border-color: #94A3B8; opacity: 0.65; cursor: not-allowed;"
-                            disabled>
-                            <i class="fa-solid fa-lock me-1"></i> Completa los datos para firmar
-                        </button>
-                    </div>
-                </form>
-            </div>
+                <div class="modal-footer border-0 p-4 pt-2 d-flex flex-wrap justify-content-between align-items-center gap-2 flex-shrink-0">
+                    <a id="btnLeerTerminosCondiciones" href="{{ url_for('legal_bp.acuerdo_datos') }}"
+                        class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+                        <i class="fa-solid fa-book-open me-1"></i> Leer Términos y Condiciones
+                    </a>
+                    <button type="submit" id="btnSubmitLegal"
+                        class="btn btn-secondary rounded-pill px-4 fw-bold shadow-sm"
+                        style="background-color: #94A3B8; border-color: #94A3B8; opacity: 0.65; cursor: not-allowed;"
+                        disabled>
+                        <i class="fa-solid fa-lock me-1"></i> Completa los datos para firmar
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
     {% endif %}
