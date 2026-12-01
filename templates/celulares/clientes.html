@@ -441,6 +441,11 @@
     }
 
     document.addEventListener('DOMContentLoaded', function() {
+        document.querySelectorAll('.modal').forEach(modalEl => {
+            if (modalEl.parentElement !== document.body) {
+                document.body.appendChild(modalEl);
+            }
+        });
         const input = document.getElementById('buscadorClientes');
         const btnClear = document.getElementById('btnLimpiarBusquedaClientes');
         if (!input) return;

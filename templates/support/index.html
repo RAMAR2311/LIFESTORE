@@ -677,7 +677,7 @@
 <!-- MODAL INGRESAR EQUIPO EXTERNO DE CLIENTE -->
 <div class="modal fade" id="modalEquipoExterno" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <form method="POST" action="{{ url_for('support_bp.registrar_externo') }}" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+        <form method="POST" action="{{ url_for('support_bp.registrar_externo') }}" class="modal-content border-0 shadow-lg rounded-4 overflow-hidden d-flex flex-column" style="max-height: 90vh;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="modal-header bg-primary text-white border-0 py-3 flex-shrink-0">
                 <h6 class="modal-title fw-bold">
@@ -807,7 +807,7 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top py-2.5 d-flex justify-content-between flex-wrap gap-2">
+                <div class="modal-footer border-top py-2.5 d-flex justify-content-between flex-wrap gap-2 flex-shrink-0">
                     <button type="button" class="btn btn-light rounded-pill btn-sm px-3" data-bs-dismiss="modal">Cancelar</button>
                     <div class="d-flex gap-2">
                         <button type="submit" name="accion_post" value="lista" class="btn btn-outline-primary rounded-pill btn-sm px-3 fw-bold">
@@ -825,14 +825,14 @@
 <!-- MODAL CATÁLOGO DE SERVICIOS TÉCNICOS -->
 <div class="modal fade" id="modalCatalogoServicios" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header bg-dark text-white border-0 py-3">
+        <div class="modal-content border-0 shadow-lg rounded-4 d-flex flex-column" style="max-height: 90vh; overflow: hidden;">
+            <div class="modal-header bg-dark text-white border-0 py-3 flex-shrink-0">
                 <h6 class="modal-title fw-bold">
                     <i class="fa-solid fa-tags text-warning me-2"></i> Catálogo de Servicios de Soporte Técnico &amp; Rentabilidad
                 </h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body p-4">
+            <div class="modal-body p-4" style="overflow-y: auto; -webkit-overflow-scrolling: touch;">
                 <!-- Crear Nuevo Servicio -->
                 <form method="POST" action="{{ url_for('support_bp.crear_servicio_catalogo') }}" class="p-3 bg-light rounded-3 border mb-4">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -974,6 +974,11 @@ function alCambiarServicioCatalogo(selectEl, prefix) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.modal').forEach(modalEl => {
+        if (modalEl.parentElement !== document.body) {
+            document.body.appendChild(modalEl);
+        }
+    });
     document.querySelectorAll('[id$="_preview"]').forEach(el => {
         const prefix = el.id.replace('_preview', '');
         recalcularRentabilidad(prefix);
