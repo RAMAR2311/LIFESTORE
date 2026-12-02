@@ -51,7 +51,7 @@
         <div class="col-md-6 col-lg-5 position-relative">
             <div class="input-group input-group-lg shadow-sm rounded-pill border">
                 <span class="input-group-text bg-white border-0 ps-4"><i class="fa-solid fa-magnifying-glass text-muted"></i></span>
-                <input type="text" id="inventarioSearch" data-custom-search="true" class="form-control border-0 bg-white shadow-none ps-2" placeholder="Busca por SKU o Nombre del producto..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="border-radius: 0 50px 50px 0;">
+                <input type="text" id="inventarioSearch" data-custom-search="true" class="form-control border-0 bg-white shadow-none ps-2" placeholder="Busca en los {{ total_productos }} productos por SKU, Nombre o Variante..." value="{{ q or '' }}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="border-radius: 0 50px 50px 0;">
                 <button class="btn btn-light border-0 px-3 text-muted" type="button" id="clearSearch" title="Limpiar búsqueda" style="border-radius: 0 50px 50px 0;">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
@@ -74,13 +74,14 @@
         {% endif %}
         <div class="col-md-3 col-lg-4 text-md-end mt-2 mt-md-0">
             <small class="text-muted fw-bold text-uppercase" style="font-size: 0.75rem;">
-                Mostrando <span id="visibleCount" class="text-brand-pink">{{ [productos|length, 50]|min }}</span>
+                Mostrando <span id="visibleCount" class="text-brand-pink">{{ productos|length }}</span>
                 de <strong id="totalFilteredCount">{{ total_productos }}</strong> productos
             </small>
         </div>
     </div>
 </div>
 
+<div id="inventoryDynamicContainer">
 <div class="card card-custom p-0 overflow-hidden">
     <div class="table-responsive">
         <table class="table table-hover table-custom mb-0">
@@ -99,7 +100,7 @@
             </thead>
             <tbody class="align-middle">
                 {% for p in productos %}
-                <tr class="product-main-row" data-prod-id="{{ p.id }}" data-sku="{{ (p.sku or '')|lower }}" data-nombre="{{ (p.nombre or '')|lower }}" data-variantes="{% if p.variantes %}{{ p.variantes|map(attribute='nombre_variante')|join(' ')|lower }}{% endif %}" {% if loop.index > 50 %}style="display: none;"{% endif %}>
+                <tr class="product-main-row" data-prod-id="{{ p.id }}" data-sku="{{ (p.sku or '')|lower }}" data-nombre="{{ (p.nombre or '')|lower }}" data-variantes="{% if p.variantes %}{{ p.variantes|map(attribute='nombre_variante')|join(' ')|lower }}{% endif %}">
                     <td class="text-muted text-nowrap">
                         {% if p.variantes %}
                             <button class="btn btn-sm btn-light border me-1 rounded-circle shadow-sm p-1" style="width: 28px; height: 28px;" type="button" data-bs-toggle="collapse" data-bs-target="#collapseVariantes{{ p.id }}" aria-expanded="false" title="Ver Subcategorías">
@@ -298,29 +299,38 @@
     </div>
 </div>
 
-<!-- ════════════════════════════ PAGINACIÓN VIRTUAL EN CLIENTE ════════════════════════════ -->
-<div id="clientPaginationBar" class="d-flex flex-wrap justify-content-between align-items-center mt-3 px-3 py-2 bg-white rounded-4 shadow-sm border {% if productos|length <= 50 %}d-none{% endif %}">
+<!-- ════════════════════════════ PAGINACIÓN EN SERVIDOR (50 POR PÁGINA) ════════════════════════════ -->
+{% if paginacion.pages > 1 %}
+{% set r_start = ((paginacion.page - 1) * paginacion.per_page) + 1 %}
+{% set r_end = ((paginacion.page - 1) * paginacion.per_page) + (productos|length) %}
+<div id="serverPaginationBar" class="d-flex flex-wrap justify-content-between align-items-center mt-3 px-3 py-2 bg-white rounded-4 shadow-sm border">
     <div class="small text-muted fw-semibold">
-        Página <span id="currPageNum" class="fw-bold text-dark">1</span> de <span id="totalPagesNum" class="fw-bold text-dark">{{ ((productos|length - 1) // 50) + 1 if productos|length > 0 else 1 }}</span>
-        <span class="ms-2 text-muted">(<span id="rangeStart">1</span>–<span id="rangeEnd">{{ [productos|length, 50]|min }}</span> de <span id="rangeTotal">{{ productos|length }}</span>)</span>
+        Página <span class="fw-bold text-dark">{{ paginacion.page }}</span> de <span class="fw-bold text-dark">{{ paginacion.pages }}</span>
+        <span class="ms-2 text-muted">({{ r_start }}–{{ r_end }} de {{ paginacion.total }})</span>
     </div>
     <div class="btn-group btn-group-sm">
-        <button type="button" id="btnPrevPage" class="btn btn-outline-dark rounded-start-pill px-3 fw-bold" disabled>
+        <a href="{{ url_for('inventory_bp.index', page=paginacion.prev_num, q=q or none, branch_id=active_b_id if active_b_id else none) if paginacion.has_prev else '#' }}"
+           data-page="{{ paginacion.prev_num if paginacion.has_prev else '' }}"
+           class="btn btn-outline-dark rounded-start-pill px-3 fw-bold js-inv-page-link {% if not paginacion.has_prev %}disabled{% endif %}">
             <i class="fa-solid fa-chevron-left me-1"></i> Anterior
-        </button>
-        <button type="button" id="btnNextPage" class="btn btn-outline-dark rounded-end-pill px-3 fw-bold" {% if productos|length <= 50 %}disabled{% endif %}>
+        </a>
+        <a href="{{ url_for('inventory_bp.index', page=paginacion.next_num, q=q or none, branch_id=active_b_id if active_b_id else none) if paginacion.has_next else '#' }}"
+           data-page="{{ paginacion.next_num if paginacion.has_next else '' }}"
+           class="btn btn-outline-dark rounded-end-pill px-3 fw-bold js-inv-page-link {% if not paginacion.has_next %}disabled{% endif %}">
             Siguiente <i class="fa-solid fa-chevron-right ms-1"></i>
-        </button>
+        </a>
     </div>
 </div>
+{% endif %}
 <!-- ═══════════════════════════════════════════════════════════════════════════════════ -->
 
-<!-- Modales de Variantes generados solo para productos con variantes activas + 1 modal compartido para los demás -->
+<!-- Modales de Variantes generados solo para los 50 productos visibles de esta página + 1 modal compartido -->
 {% for p in productos %}
     {% if p.variantes %}
         {% include 'inventory/modal_variantes.html' %}
     {% endif %}
 {% endfor %}
+</div>
 
 <div class="modal fade" id="variantesModalCompartido" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -455,174 +465,100 @@ document.addEventListener('DOMContentLoaded', function() {
     const searchInput = document.getElementById('inventarioSearch');
     const clearBtn = document.getElementById('clearSearch');
     const dropdown = document.getElementById('searchDropdown');
-    const allRows = Array.from(document.querySelectorAll('tr.product-main-row'));
     const visibleCount = document.getElementById('visibleCount');
     const totalFilteredCount = document.getElementById('totalFilteredCount');
-    const tbody = document.querySelector('tbody');
-
-    const paginationBar = document.getElementById('clientPaginationBar');
-    const currPageNumEl = document.getElementById('currPageNum');
-    const totalPagesNumEl = document.getElementById('totalPagesNum');
-    const rangeStartEl = document.getElementById('rangeStart');
-    const rangeEndEl = document.getElementById('rangeEnd');
-    const rangeTotalEl = document.getElementById('rangeTotal');
-    const btnPrevPage = document.getElementById('btnPrevPage');
-    const btnNextPage = document.getElementById('btnNextPage');
-
-    const PAGE_SIZE = 50;
-    let currentPage = 1;
-    let filteredRows = allRows;
-
-    // Crear fila de "No hay resultados" si no existe
-    const noResultsRow = document.createElement('tr');
-    noResultsRow.className = 'no-results d-none';
-    noResultsRow.innerHTML = `<td colspan="7" class="text-center py-5 text-muted">
-        <i class="fa-solid fa-magnifying-glass-minus fs-1 mb-3 opacity-25"></i>
-        <p class="mb-0">No se encontraron productos que coincidan con tu búsqueda.</p>
-    </td>`;
-
-    function normalizarTexto(str) {
-        return (str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    }
-
-    // Vincular fila collapse (si tiene variantes) y DESACOPLAR del DOM vivo las filas > 50
-    // Esto reduce el DOM activo de ~28,000 nodos (806 filas) a solo 50 filas, eliminando
-    // por completo el congelamiento en Mac (Safari/Chrome), iPad, iPhone y Android al hacer clic en el buscador.
-    for (let i = 0; i < allRows.length; i++) {
-        const row = allRows[i];
-        const prodId = row.dataset.prodId;
-        row._collapseRow = prodId ? document.getElementById('collapseVariantes' + prodId) : null;
-        row.style.display = '';
-        if (i >= PAGE_SIZE) {
-            row.remove();
-            if (row._collapseRow) row._collapseRow.remove();
-        }
-    }
-    if (tbody) tbody.appendChild(noResultsRow);
-
-    function getRowSearchStr(row) {
-        if (typeof row._searchStr === 'string') return row._searchStr;
-        const skuText = normalizarTexto(row.dataset.sku || '');
-        const nombreText = normalizarTexto(row.dataset.nombre || '');
-        const varText = normalizarTexto(row.dataset.variantes || '');
-        row._searchStr = `${skuText} ${skuText.replace(/-/g, '')} ${nombreText} ${varText}`;
-        return row._searchStr;
-    }
-
-    function renderPage(page) {
-        const total = filteredRows.length;
-        const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-        currentPage = Math.min(Math.max(1, page), totalPages);
-
-        const startIdx = (currentPage - 1) * PAGE_SIZE;
-        const endIdx = Math.min(startIdx + PAGE_SIZE, total);
-        const nextVisibleRows = filteredRows.slice(startIdx, endIdx);
-
-        // Reemplazar en el DOM vivo ÚNICAMENTE las 50 filas de la página actual
-        if (tbody) {
-            const frag = document.createDocumentFragment();
-            for (let i = 0; i < nextVisibleRows.length; i++) {
-                const r = nextVisibleRows[i];
-                r.style.display = '';
-                frag.appendChild(r);
-                if (r._collapseRow) {
-                    r._collapseRow.classList.remove('show');
-                    frag.appendChild(r._collapseRow);
-                }
-            }
-            if (total === 0) {
-                noResultsRow.classList.remove('d-none');
-            } else {
-                noResultsRow.classList.add('d-none');
-            }
-            frag.appendChild(noResultsRow);
-            tbody.replaceChildren(frag);
-        }
-
-        // Actualizar contadores
-        if (visibleCount) visibleCount.textContent = nextVisibleRows.length;
-        if (totalFilteredCount) totalFilteredCount.textContent = total;
-
-        if (paginationBar) {
-            if (total > PAGE_SIZE) {
-                paginationBar.classList.remove('d-none');
-                if (currPageNumEl) currPageNumEl.textContent = currentPage;
-                if (totalPagesNumEl) totalPagesNumEl.textContent = totalPages;
-                if (rangeStartEl) rangeStartEl.textContent = startIdx + 1;
-                if (rangeEndEl) rangeEndEl.textContent = endIdx;
-                if (rangeTotalEl) rangeTotalEl.textContent = total;
-                if (btnPrevPage) btnPrevPage.disabled = (currentPage <= 1);
-                if (btnNextPage) btnNextPage.disabled = (currentPage >= totalPages);
-            } else {
-                paginationBar.classList.add('d-none');
-            }
-        }
-    }
-
-    function performSearch() {
-        if (/['’´`]/.test(searchInput.value)) {
-            const pos = searchInput.selectionStart;
-            searchInput.value = searchInput.value.replace(/['’´`]+/g, '-');
-            try { searchInput.setSelectionRange(pos, pos); } catch (e) {}
-        }
-        const rawQuery = searchInput.value.trim();
-        const queryNorm = normalizarTexto(rawQuery).replace(/['’´`]+/g, '-');
-
-        // Si tiene menos de 2 letras, restaurar vista paginada completa al instante (< 1ms)
-        if (queryNorm.length < 2) {
-            filteredRows = allRows;
-            renderPage(1);
-            return;
-        }
-
-        const tokens = queryNorm.split(/[\s\-'’´`]+/).filter(t => t.length > 0);
-        const matches = [];
-        for (let i = 0; i < allRows.length; i++) {
-            const row = allRows[i];
-            const sStr = getRowSearchStr(row);
-            let isMatch = true;
-            for (let j = 0; j < tokens.length; j++) {
-                if (!sStr.includes(tokens[j])) {
-                    isMatch = false;
-                    break;
-                }
-            }
-            if (isMatch) matches.push(row);
-        }
-
-        filteredRows = matches;
-        renderPage(1);
-    }
+    const dynamicContainer = document.getElementById('inventoryDynamicContainer');
+    const branchSelect = document.querySelector('select[name="branch_id"]');
 
     let searchTimer = null;
+    let activeAbort = null;
+
+    async function cargarPaginaServidor(query, pageNum = 1) {
+        if (!dynamicContainer) return;
+        if (activeAbort) activeAbort.abort();
+        activeAbort = new AbortController();
+
+        const params = new URLSearchParams();
+        if (query && query.trim().length > 0) params.set('q', query.trim());
+        if (pageNum && pageNum > 1) params.set('page', String(pageNum));
+        if (branchSelect && branchSelect.value) params.set('branch_id', branchSelect.value);
+
+        const url = `${window.location.pathname}${params.toString() ? '?' + params.toString() : ''}`;
+        dynamicContainer.style.opacity = '0.6';
+
+        try {
+            const resp = await fetch(url, {
+                signal: activeAbort.signal,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            if (!resp.ok) throw new Error('Error de red');
+            const html = await resp.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+
+            const newDynamic = doc.getElementById('inventoryDynamicContainer');
+            const newVisible = doc.getElementById('visibleCount');
+            const newTotal = doc.getElementById('totalFilteredCount');
+
+            if (newDynamic) dynamicContainer.innerHTML = newDynamic.innerHTML;
+            if (visibleCount && newVisible) visibleCount.textContent = newVisible.textContent;
+            if (totalFilteredCount && newTotal) totalFilteredCount.textContent = newTotal.textContent;
+
+            try { window.history.replaceState({}, '', url); } catch (e) {}
+        } catch (err) {
+            if (err.name !== 'AbortError') {
+                window.location.href = url;
+            }
+        } finally {
+            dynamicContainer.style.opacity = '1';
+        }
+    }
+
     if (searchInput) {
         searchInput.addEventListener('input', function() {
+            if (/['’´`]/.test(searchInput.value)) {
+                const pos = searchInput.selectionStart;
+                searchInput.value = searchInput.value.replace(/['’´`]+/g, '-');
+                try { searchInput.setSelectionRange(pos, pos); } catch (e) {}
+            }
             if (searchTimer) clearTimeout(searchTimer);
-            searchTimer = setTimeout(performSearch, 45);
+            const val = searchInput.value;
+            searchTimer = setTimeout(() => {
+                cargarPaginaServidor(val.trim().length >= 2 || val.trim().length === 0 ? val : '', 1);
+            }, 300);
+        });
+
+        searchInput.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (searchTimer) clearTimeout(searchTimer);
+                cargarPaginaServidor(searchInput.value, 1);
+            }
         });
     }
 
     if (clearBtn) {
         clearBtn.addEventListener('click', () => {
             if (searchTimer) clearTimeout(searchTimer);
-            searchInput.value = '';
-            performSearch();
+            if (searchInput) searchInput.value = '';
+            cargarPaginaServidor('', 1);
             if (dropdown) {
                 dropdown.classList.add('d-none');
                 dropdown.classList.remove('show');
             }
-            searchInput.focus();
+            if (searchInput) searchInput.focus();
         });
     }
 
-    if (btnPrevPage) {
-        btnPrevPage.addEventListener('click', () => {
-            if (currentPage > 1) renderPage(currentPage - 1);
-        });
-    }
-    if (btnNextPage) {
-        btnNextPage.addEventListener('click', () => {
-            renderPage(currentPage + 1);
+    if (dynamicContainer) {
+        dynamicContainer.addEventListener('click', function(e) {
+            const link = e.target.closest('.js-inv-page-link');
+            if (!link || link.classList.contains('disabled')) return;
+            const targetPage = parseInt(link.dataset.page, 10);
+            if (!isNaN(targetPage) && targetPage >= 1) {
+                e.preventDefault();
+                cargarPaginaServidor(searchInput ? searchInput.value : '', targetPage);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
         });
     }
 });

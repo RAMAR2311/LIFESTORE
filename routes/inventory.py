@@ -39,7 +39,7 @@ def index():
     tipo = 'bodega' if current_user.rol in ['bodega', 'vendedor_bodega'] else 'tienda'
     page = request.args.get('page', 1, type=int)
     q = request.args.get('q', '').strip()
-    per_page = 5000
+    per_page = 50
 
     active_b_id = None
     if current_user.rol in ['admin', 'coordinador']:
@@ -90,20 +90,23 @@ def index():
                 base_query = base_query.filter(
                     or_(
                         Product.sku.ilike(f'%{t}%'),
-                        Product.nombre.ilike(f'%{t}%')
+                        Product.nombre.ilike(f'%{t}%'),
+                        Product.variantes.any(ProductVariant.nombre_variante.ilike(f'%{t}%'))
                     )
                 )
 
     from sqlalchemy.orm import selectinload
-    base_query = base_query.options(selectinload(Product.variantes))
 
-    # Paginación del listado principal (per_page alto para permitir filtrado instantáneo sobre todo el catálogo)
-    paginacion = base_query.order_by(Product.nombre).paginate(
+    # Calcular IDs filtrados sin selectinload para KPIs rápidos en SQL
+    filtered_ids_sq = base_query.with_entities(Product.id).subquery()
+
+    # Paginación real en servidor (50 filas por página -> respuesta ultrarrápida)
+    paginacion = base_query.options(selectinload(Product.variantes)).order_by(Product.nombre).paginate(
         page=page, per_page=per_page, error_out=False
     )
     productos = paginacion.items
 
-    # Obtener desglose de stock por sucursal en 1 sola consulta por lotes (evita N+1 queries)
+    # Obtener desglose de stock por sucursal en 1 sola consulta para las 50 filas actuales
     stock_por_producto = {}
     todas_sucursales = Branch.query.filter_by(activa=True).order_by(Branch.tipo.desc(), Branch.nombre.asc()).all()
 
@@ -151,35 +154,41 @@ def index():
                 'distribucion': distribucion
             }
 
-    # --- KPIs de Inventario ---
-    todos = productos if paginacion.pages <= 1 else base_query.all()
-    total_productos = len(todos)
-
+    # --- KPIs de Inventario directamente en SQL (evita cargar 15,000+ objetos en memoria) ---
+    total_productos = paginacion.total
     if active_b_id is not None:
-        branch_stock_rows = db.session.query(
-            BranchStock.product_id,
-            db.func.coalesce(db.func.sum(BranchStock.cantidad), 0)
-        ).filter(
+        kpi_row = db.session.query(
+            db.func.coalesce(db.func.sum(BranchStock.cantidad), 0),
+            db.func.coalesce(db.func.sum(BranchStock.cantidad * db.func.coalesce(Product.precio_costo, 0)), 0),
+            db.func.coalesce(db.func.sum(BranchStock.cantidad * db.func.coalesce(Product.precio_sugerido, 0)), 0),
+        ).join(Product, BranchStock.product_id == Product.id).filter(
+            Product.id.in_(db.select(filtered_ids_sq.c.id)),
             BranchStock.branch_id == active_b_id,
             BranchStock.cantidad > 0
-        ).group_by(BranchStock.product_id).all()
-        stock_map_branch = {pid: int(qty) for pid, qty in branch_stock_rows}
+        ).first()
+        total_unidades_fisicas = int(kpi_row[0] or 0)
+        valor_costo = float(kpi_row[1] or 0)
+        valor_sugerido = float(kpi_row[2] or 0)
     else:
-        stock_map_branch = {}
-
-    valor_costo = 0.0
-    valor_sugerido = 0.0
-    total_unidades_fisicas = 0
-    for p in todos:
-        if active_b_id is not None:
-            cant_p = stock_map_branch.get(p.id, 0)
-        else:
-            cant_p = p.total_stock
-        costo = float(p.precio_costo or 0)
-        sugerido = float(p.precio_sugerido or 0)
-        valor_costo += costo * cant_p
-        valor_sugerido += sugerido * cant_p
-        total_unidades_fisicas += cant_p
+        has_var_exists = db.session.query(ProductVariant.id).filter(ProductVariant.product_id == Product.id).exists()
+        kpi_sin_var = db.session.query(
+            db.func.coalesce(db.func.sum(Product.cantidad_stock), 0),
+            db.func.coalesce(db.func.sum(Product.cantidad_stock * db.func.coalesce(Product.precio_costo, 0)), 0),
+            db.func.coalesce(db.func.sum(Product.cantidad_stock * db.func.coalesce(Product.precio_sugerido, 0)), 0),
+        ).filter(
+            Product.id.in_(db.select(filtered_ids_sq.c.id)),
+            ~has_var_exists
+        ).first()
+        kpi_con_var = db.session.query(
+            db.func.coalesce(db.func.sum(ProductVariant.cantidad_stock), 0),
+            db.func.coalesce(db.func.sum(ProductVariant.cantidad_stock * db.func.coalesce(Product.precio_costo, 0)), 0),
+            db.func.coalesce(db.func.sum(ProductVariant.cantidad_stock * db.func.coalesce(Product.precio_sugerido, 0)), 0),
+        ).join(Product, ProductVariant.product_id == Product.id).filter(
+            Product.id.in_(db.select(filtered_ids_sq.c.id))
+        ).first()
+        total_unidades_fisicas = int((kpi_sin_var[0] or 0) + (kpi_con_var[0] or 0))
+        valor_costo = float((kpi_sin_var[1] or 0) + (kpi_con_var[1] or 0))
+        valor_sugerido = float((kpi_sin_var[2] or 0) + (kpi_con_var[2] or 0))
 
     return render_template(
         'inventory/index.html',
