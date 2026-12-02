@@ -615,6 +615,7 @@ def create_app():
             "ALTER TABLE warranties ADD COLUMN estado_equipo_recibido VARCHAR(30) DEFAULT 'PENDIENTE';",
             "ALTER TABLE warranties ADD COLUMN reingresado_product_id INTEGER REFERENCES products(id) ON DELETE SET NULL;",
             "CREATE INDEX IF NOT EXISTS idx_products_tipo_nombre ON products (tipo_inventario, nombre);",
+            "CREATE INDEX IF NOT EXISTS idx_products_tipo_creacion ON products (tipo_inventario, fecha_creacion DESC);",
             "CREATE INDEX IF NOT EXISTS idx_branch_stocks_branch_prod_cant ON branch_stocks (branch_id, product_id, cantidad);",
             "CREATE INDEX IF NOT EXISTS idx_product_variants_product_id ON product_variants (product_id);"
         ]

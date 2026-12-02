@@ -229,6 +229,7 @@
         </div>
     </div>
 
+    <div id="celularesDynamicContainer">
     <div class="table-responsive">
         <table class="table table-hover table-sm mb-0 align-middle text-center w-100" style="font-size: 0.85rem;">
             <thead class="bg-dark text-white text-nowrap" style="font-size: 0.8rem;">
@@ -264,8 +265,7 @@
                 {% for c in celulares %}
                 {% set loc = celular_ubicaciones.get(c.id) if celular_ubicaciones else none %}
                 <tr class="celular-main-row"
-                    data-search="{{ (c.marca or '') ~ ' ' ~ (c.modelo_celular or c.nombre or '') ~ ' ' ~ (c.memoria or '') ~ ' ' ~ (c.bateria or '') ~ ' ' ~ (c.color or '') ~ ' ' ~ (c.imei or '') ~ ' ' ~ (c.imei2 or '') ~ ' ' ~ (loc.nombre if loc else '') ~ ' ' ~ (c.proveedor or '') ~ ' ' ~ (c.inventario or '') }}"
-                    {% if loop.index > 50 %}style="display: none;"{% endif %}>
+                    data-search="{{ (c.marca or '') ~ ' ' ~ (c.modelo_celular or c.nombre or '') ~ ' ' ~ (c.memoria or '') ~ ' ' ~ (c.bateria or '') ~ ' ' ~ (c.color or '') ~ ' ' ~ (c.imei or '') ~ ' ' ~ (c.imei2 or '') ~ ' ' ~ (loc.nombre if loc else '') ~ ' ' ~ (c.proveedor or '') ~ ' ' ~ (c.inventario or '') }}">
                     <td class="ps-3 text-center">
                         {% set puede_seleccionar = not c.detalles_venta and c.total_stock > 0 and not c.soporte_activo and not c.cambio_activo and not c.maneo_activo %}
                         <input type="checkbox" class="form-check-input check-celular cursor-pointer" 
@@ -408,20 +408,29 @@
     </div>
 </div>
 
-<!-- ══════════════════ PAGINACIÓN VIRTUAL EN CLIENTE (CELULARES) ══════════════════ -->
-<div id="celularesPaginationBar" class="d-flex flex-wrap justify-content-between align-items-center mt-3 px-3 py-2 bg-white rounded-4 shadow-sm border {% if celulares|length <= 50 %}d-none{% endif %}">
+<!-- ══════════════════ PAGINACIÓN EN SERVIDOR (50 POR PÁGINA) ══════════════════ -->
+{% if paginacion.pages > 1 %}
+{% set r_start = ((paginacion.page - 1) * paginacion.per_page) + 1 %}
+{% set r_end = ((paginacion.page - 1) * paginacion.per_page) + (celulares|length) %}
+<div id="celularesPaginationBar" class="d-flex flex-wrap justify-content-between align-items-center mt-3 px-3 py-2 bg-white rounded-4 shadow-sm border">
     <div class="small text-muted fw-semibold">
-        Página <span id="celCurrPageNum" class="fw-bold text-dark">1</span> de <span id="celTotalPagesNum" class="fw-bold text-dark">{{ ((celulares|length - 1) // 50) + 1 if celulares|length > 0 else 1 }}</span>
-        <span class="ms-2 text-muted">(Mostrando <span id="celRangeStart">1</span>–<span id="celRangeEnd">{{ [celulares|length, 50]|min }}</span> de <span id="celRangeTotal">{{ celulares|length }}</span> equipos)</span>
+        Página <span class="fw-bold text-dark">{{ paginacion.page }}</span> de <span class="fw-bold text-dark">{{ paginacion.pages }}</span>
+        <span class="ms-2 text-muted">(Mostrando {{ r_start }}–{{ r_end }} de {{ paginacion.total }} equipos)</span>
     </div>
     <div class="btn-group btn-group-sm">
-        <button type="button" id="celBtnPrevPage" class="btn btn-outline-dark rounded-start-pill px-3 fw-bold" disabled>
+        <a href="{{ url_for('celulares_bp.inventario', page=paginacion.prev_num, estado=estado, q=q or none, referencias=referencias_seleccionadas, branch_id=(active_b_id if active_b_id else 'all')) if paginacion.has_prev else '#' }}"
+           data-page="{{ paginacion.prev_num if paginacion.has_prev else '' }}"
+           class="btn btn-outline-dark rounded-start-pill px-3 fw-bold js-cel-page-link {% if not paginacion.has_prev %}disabled{% endif %}">
             <i class="fa-solid fa-chevron-left me-1"></i> Anterior
-        </button>
-        <button type="button" id="celBtnNextPage" class="btn btn-outline-dark rounded-end-pill px-3 fw-bold" {% if celulares|length <= 50 %}disabled{% endif %}>
+        </a>
+        <a href="{{ url_for('celulares_bp.inventario', page=paginacion.next_num, estado=estado, q=q or none, referencias=referencias_seleccionadas, branch_id=(active_b_id if active_b_id else 'all')) if paginacion.has_next else '#' }}"
+           data-page="{{ paginacion.next_num if paginacion.has_next else '' }}"
+           class="btn btn-outline-dark rounded-end-pill px-3 fw-bold js-cel-page-link {% if not paginacion.has_next %}disabled{% endif %}">
             Siguiente <i class="fa-solid fa-chevron-right ms-1"></i>
-        </button>
+        </a>
     </div>
+</div>
+{% endif %}
 </div>
 
 <!-- ══════════════════ 3 MODALES COMPARTIDOS (EVITAN CLONAR 1000+ MODALES EN LA TABLA) ══════════════════ -->
@@ -650,157 +659,93 @@
     }
 
     document.addEventListener('DOMContentLoaded', function() {
-        const allCelRows = Array.from(document.querySelectorAll('tr.celular-main-row'));
-        const tbody = document.getElementById('celularesTbody');
-        const paginationBar = document.getElementById('celularesPaginationBar');
-        const currPageNumEl = document.getElementById('celCurrPageNum');
-        const totalPagesNumEl = document.getElementById('celTotalPagesNum');
-        const rangeStartEl = document.getElementById('celRangeStart');
-        const rangeEndEl = document.getElementById('celRangeEnd');
-        const rangeTotalEl = document.getElementById('celRangeTotal');
-        const btnPrevPage = document.getElementById('celBtnPrevPage');
-        const btnNextPage = document.getElementById('celBtnNextPage');
-
-        const PAGE_SIZE = 50;
-        let currentPage = 1;
-        let filteredRows = allCelRows;
-        let currentlyVisibleRows = allCelRows.slice(0, PAGE_SIZE);
-
-        const noResultsRow = document.createElement('tr');
-        noResultsRow.className = 'no-results-cel d-none';
-        noResultsRow.innerHTML = `<td colspan="15" class="text-center py-5 text-muted">
-            <i class="fa-solid fa-magnifying-glass-minus fs-2 mb-2 opacity-25 d-block"></i>
-            <p class="mb-0">No se encontraron celulares que coincidan con tu búsqueda.</p>
-        </td>`;
-        if (tbody) tbody.appendChild(noResultsRow);
-
-        function normalizarTexto(str) {
-            return (str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        }
-
-        // Desacoplar del DOM vivo las filas > 50 para que la tabla en Mac/iOS/Android solo tenga máx 50 filas renderizadas
-        for (let i = 0; i < allCelRows.length; i++) {
-            allCelRows[i].style.display = '';
-            if (i >= PAGE_SIZE) {
-                allCelRows[i].remove();
-            }
-        }
-        if (tbody) tbody.appendChild(noResultsRow);
-
-        function getCelSearchStr(row) {
-            if (typeof row._searchStr === 'string') return row._searchStr;
-            row._searchStr = normalizarTexto(row.dataset.search || row.textContent || '');
-            return row._searchStr;
-        }
-
-        function renderCelPage(page) {
-            const total = filteredRows.length;
-            const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-            currentPage = Math.min(Math.max(1, page), totalPages);
-
-            const startIdx = (currentPage - 1) * PAGE_SIZE;
-            const endIdx = Math.min(startIdx + PAGE_SIZE, total);
-            const nextVisibleRows = filteredRows.slice(startIdx, endIdx);
-
-            if (tbody) {
-                const frag = document.createDocumentFragment();
-                for (let i = 0; i < nextVisibleRows.length; i++) {
-                    const r = nextVisibleRows[i];
-                    r.style.display = '';
-                    frag.appendChild(r);
-                }
-                if (total === 0 && allCelRows.length > 0) {
-                    noResultsRow.classList.remove('d-none');
-                } else {
-                    noResultsRow.classList.add('d-none');
-                }
-                frag.appendChild(noResultsRow);
-                tbody.replaceChildren(frag);
-            }
-
-            if (paginationBar) {
-                if (total > PAGE_SIZE) {
-                    paginationBar.classList.remove('d-none');
-                    if (currPageNumEl) currPageNumEl.textContent = currentPage;
-                    if (totalPagesNumEl) totalPagesNumEl.textContent = totalPages;
-                    if (rangeStartEl) rangeStartEl.textContent = startIdx + 1;
-                    if (rangeEndEl) rangeEndEl.textContent = endIdx;
-                    if (rangeTotalEl) rangeTotalEl.textContent = total;
-                    if (btnPrevPage) btnPrevPage.disabled = (currentPage <= 1);
-                    if (btnNextPage) btnNextPage.disabled = (currentPage >= totalPages);
-                } else {
-                    paginationBar.classList.add('d-none');
-                }
-            }
-        }
-
-        function performCelSearch() {
-            const rawQuery = (searchInput ? searchInput.value : '').trim();
-            const queryNorm = normalizarTexto(rawQuery).replace(/['’´`]+/g, '-');
-
-            if (queryNorm.length < 2) {
-                filteredRows = allCelRows;
-                renderCelPage(1);
-                return;
-            }
-
-            const tokens = queryNorm.split(/[\s\-'’´`]+/).filter(t => t.length > 0);
-            const matches = [];
-            for (let i = 0; i < allCelRows.length; i++) {
-                const row = allCelRows[i];
-                const sStr = getCelSearchStr(row);
-                let isMatch = true;
-                for (let j = 0; j < tokens.length; j++) {
-                    if (!sStr.includes(tokens[j])) {
-                        isMatch = false;
-                        break;
-                    }
-                }
-                if (isMatch) matches.push(row);
-            }
-
-            filteredRows = matches;
-            renderCelPage(1);
-        }
-
+        const dynamicContainer = document.getElementById('celularesDynamicContainer');
+        const searchForm = document.getElementById('searchForm');
         let celSearchTimer = null;
+        let celAbort = null;
+
+        async function cargarCelularesServidor(query, pageNum = 1) {
+            if (!dynamicContainer) return;
+            if (celAbort) celAbort.abort();
+            celAbort = new AbortController();
+
+            const params = new URLSearchParams(window.location.search);
+            params.delete('q');
+            params.delete('page');
+            if (query && query.trim().length > 0) params.set('q', query.trim());
+            if (pageNum && pageNum > 1) params.set('page', String(pageNum));
+
+            const branchSel = searchForm ? searchForm.querySelector('select[name="branch_id"]') : null;
+            if (branchSel && branchSel.value) params.set('branch_id', branchSel.value);
+
+            const url = `${window.location.pathname}${params.toString() ? '?' + params.toString() : ''}`;
+            dynamicContainer.style.opacity = '0.6';
+
+            try {
+                const resp = await fetch(url, {
+                    signal: celAbort.signal,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                if (!resp.ok) throw new Error('Error de red');
+                const html = await resp.text();
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const newDynamic = doc.getElementById('celularesDynamicContainer');
+                if (newDynamic) {
+                    dynamicContainer.innerHTML = newDynamic.innerHTML;
+                    if (typeof deseleccionarTodos === 'function') deseleccionarTodos();
+                }
+                try { window.history.replaceState({}, '', url); } catch (e) {}
+            } catch (err) {
+                if (err.name !== 'AbortError') {
+                    window.location.href = url;
+                }
+            } finally {
+                dynamicContainer.style.opacity = '1';
+            }
+        }
+
         if (searchInput) {
             searchInput.addEventListener('input', function() {
+                if (/['’´`]/.test(searchInput.value)) {
+                    const pos = searchInput.selectionStart;
+                    searchInput.value = searchInput.value.replace(/['’´`]+/g, '-');
+                    try { searchInput.setSelectionRange(pos, pos); } catch (e) {}
+                }
                 if (celSearchTimer) clearTimeout(celSearchTimer);
-                celSearchTimer = setTimeout(performCelSearch, 45);
+                const val = searchInput.value;
+                celSearchTimer = setTimeout(() => {
+                    cargarCelularesServidor(val.trim().length >= 2 || val.trim().length === 0 ? val : '', 1);
+                }, 300);
             });
 
             searchInput.addEventListener('keydown', function(e) {
                 if (e.key === 'Enter') {
                     e.preventDefault();
                     if (celSearchTimer) clearTimeout(celSearchTimer);
-                    performCelSearch();
+                    cargarCelularesServidor(searchInput.value, 1);
                 }
             });
         }
 
-        const hadServerQuery = {{ 'true' if q else 'false' }};
         if (clearCelularesBtn && searchInput) {
             clearCelularesBtn.addEventListener('click', function() {
                 if (celSearchTimer) clearTimeout(celSearchTimer);
                 searchInput.value = '';
-                if (hadServerQuery) {
-                    window.location.href = "{{ url_for('celulares_bp.inventario', estado=estado, referencias=referencias_seleccionadas, branch_id=(active_b_id or 'all')) }}";
-                    return;
-                }
-                performCelSearch();
+                cargarCelularesServidor('', 1);
                 searchInput.focus();
             });
         }
 
-        if (btnPrevPage) {
-            btnPrevPage.addEventListener('click', function() {
-                if (currentPage > 1) renderCelPage(currentPage - 1);
-            });
-        }
-        if (btnNextPage) {
-            btnNextPage.addEventListener('click', function() {
-                renderCelPage(currentPage + 1);
+        if (dynamicContainer) {
+            dynamicContainer.addEventListener('click', function(e) {
+                const link = e.target.closest('.js-cel-page-link');
+                if (!link || link.classList.contains('disabled')) return;
+                const targetPage = parseInt(link.dataset.page, 10);
+                if (!isNaN(targetPage) && targetPage >= 1) {
+                    e.preventDefault();
+                    cargarCelularesServidor(searchInput ? searchInput.value : '', targetPage);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
             });
         }
     });

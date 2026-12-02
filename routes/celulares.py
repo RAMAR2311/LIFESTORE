@@ -53,7 +53,7 @@ def inventario():
         referencias_seleccionadas = [r.strip() for r in request.args.get('referencia').split(',') if r.strip()]
     estado = request.args.get('estado', 'activos').strip()
     page = request.args.get('page', 1, type=int)
-    per_page = 1000
+    per_page = 50
 
     # Resolver sucursal activa (soporta parámetro directo ?branch_id=... o selector global de sesión)
     active_b_id = None
@@ -68,30 +68,30 @@ def inventario():
     elif current_user.rol in ['vendedor', 'bodega', 'vendedor_bodega']:
         active_b_id = current_user.branch_id
 
-    # Calcular KPIs respetando la sucursal filtrada (si aplica)
-    stock_activo = 0
-    costo_total = 0.0
-    ventas_estimadas = 0.0
-
+    # Calcular KPIs directamente en SQL respetando la sucursal filtrada (evita cargar miles de filas en Python)
     if active_b_id is not None:
-        kpi_rows = db.session.query(Product, BranchStock.cantidad).join(
-            BranchStock,
-            (BranchStock.product_id == Product.id) & (BranchStock.branch_id == active_b_id)
+        kpi_row = db.session.query(
+            db.func.coalesce(db.func.sum(BranchStock.cantidad), 0),
+            db.func.coalesce(db.func.sum(BranchStock.cantidad * db.func.coalesce(Product.precio_costo, 0)), 0),
+            db.func.coalesce(db.func.sum(BranchStock.cantidad * db.func.coalesce(Product.precio_sugerido, 0)), 0),
+        ).join(Product, BranchStock.product_id == Product.id).filter(
+            Product.tipo_inventario == 'celulares',
+            BranchStock.branch_id == active_b_id,
+            BranchStock.cantidad > 0
+        ).first()
+    else:
+        kpi_row = db.session.query(
+            db.func.coalesce(db.func.sum(Product.cantidad_stock), 0),
+            db.func.coalesce(db.func.sum(Product.cantidad_stock * db.func.coalesce(Product.precio_costo, 0)), 0),
+            db.func.coalesce(db.func.sum(Product.cantidad_stock * db.func.coalesce(Product.precio_sugerido, 0)), 0),
         ).filter(
             Product.tipo_inventario == 'celulares',
-            BranchStock.cantidad > 0
-        ).all()
-        for c, cant_local in kpi_rows:
-            stock_activo += cant_local
-            costo_total += float(c.precio_costo or 0) * cant_local
-            ventas_estimadas += float(c.precio_sugerido or 0) * cant_local
-    else:
-        todos_celulares = Product.query.filter_by(tipo_inventario='celulares').all()
-        for c in todos_celulares:
-            if c.cantidad_stock > 0:
-                stock_activo += c.cantidad_stock
-                costo_total += float(c.precio_costo or 0) * c.cantidad_stock
-                ventas_estimadas += float(c.precio_sugerido or 0) * c.cantidad_stock
+            Product.cantidad_stock > 0
+        ).first()
+
+    stock_activo = int(kpi_row[0] or 0)
+    costo_total = float(kpi_row[1] or 0.0)
+    ventas_estimadas = float(kpi_row[2] or 0.0)
 
     # Obtener lista única y ordenada de referencias para el filtro desplegable
     referencias_query = db.session.query(Product.modelo_celular).filter(
@@ -169,15 +169,21 @@ def inventario():
         base_query = base_query.filter(Product.modelo_celular.in_(referencias_seleccionadas))
 
     if q:
-        base_query = base_query.filter(
-            or_(
-                Product.marca.ilike(f'%{q}%'),
-                Product.modelo_celular.ilike(f'%{q}%'),
-                Product.imei.ilike(f'%{q}%'),
-                Product.imei2.ilike(f'%{q}%'),
-                Product.proveedor.ilike(f'%{q}%'),
-            )
-        )
+        for token in q.replace('-', ' ').split():
+            t = token.strip()
+            if t:
+                base_query = base_query.filter(
+                    or_(
+                        Product.marca.ilike(f'%{t}%'),
+                        Product.modelo_celular.ilike(f'%{t}%'),
+                        Product.memoria.ilike(f'%{t}%'),
+                        Product.color.ilike(f'%{t}%'),
+                        Product.imei.ilike(f'%{t}%'),
+                        Product.imei2.ilike(f'%{t}%'),
+                        Product.proveedor.ilike(f'%{t}%'),
+                        Product.inventario.ilike(f'%{t}%'),
+                    )
+                )
 
     paginacion = base_query.order_by(Product.fecha_creacion.desc()).paginate(
         page=page, per_page=per_page, error_out=False
