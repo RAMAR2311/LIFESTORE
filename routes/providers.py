@@ -224,13 +224,67 @@ def detail(id):
     sucursales = _obtener_locales_con_saldo()
     active_b_id = session.get('active_branch_id') or current_user.branch_id
 
-    return render_template('providers/detail.html', 
-                           proveedor=proveedor, 
-                           facturas=facturas, 
+    # Consecutivo de referencia sugerido según las facturas de este proveedor
+    refs_numericas = [
+        int(str(f.numero_factura).strip())
+        for f in facturas
+        if f.numero_factura and str(f.numero_factura).strip().isdigit()
+    ]
+    default_ref_factura = str(max(refs_numericas) + 1) if refs_numericas else str(len(facturas) + 1)
+
+    # Ventas asociadas a este proveedor (para sugerir el último ID Venta / Ticket por defecto y lista rápida)
+    ventas_proveedor = []
+    default_sale_id = None
+    try:
+        from models import SalePayment
+        sale_ids_set = set()
+        for f in facturas:
+            sid = f.sale_id_detected
+            if sid:
+                sale_ids_set.add(sid)
+
+        direct_sales = Sale.query.filter_by(provider_id=id).order_by(Sale.id.desc()).limit(25).all()
+        for s in direct_sales:
+            sale_ids_set.add(s.id)
+
+        prov_name_clean = (proveedor.nombre or '').strip()
+        if prov_name_clean:
+            prod_sales = db.session.query(Sale.id).join(
+                SaleDetail, SaleDetail.sale_id == Sale.id
+            ).join(
+                Product, Product.id == SaleDetail.product_id
+            ).filter(
+                Product.proveedor.ilike(prov_name_clean)
+            ).order_by(Sale.id.desc()).limit(25).all()
+            for row in prod_sales:
+                sale_ids_set.add(row[0])
+
+        pay_sales = db.session.query(SalePayment.sale_id).filter(
+            SalePayment.provider_id == id
+        ).order_by(SalePayment.sale_id.desc()).limit(25).all()
+        for row in pay_sales:
+            if row[0]:
+                sale_ids_set.add(row[0])
+
+        if sale_ids_set:
+            ventas_proveedor = Sale.query.filter(
+                Sale.id.in_(list(sale_ids_set))
+            ).order_by(Sale.id.desc()).limit(25).all()
+            if ventas_proveedor:
+                default_sale_id = ventas_proveedor[0].id
+    except Exception as err_sales:
+        current_app.logger.warning(f"No se pudieron consultar ventas del proveedor {id}: {err_sales}")
+
+    return render_template('providers/detail.html',
+                           proveedor=proveedor,
+                           facturas=facturas,
                            pagos=pagos,
                            celulares=celulares,
                            sucursales=sucursales,
-                           active_b_id=active_b_id)
+                           active_b_id=active_b_id,
+                           default_ref_factura=default_ref_factura,
+                           default_sale_id=default_sale_id,
+                           ventas_proveedor=ventas_proveedor)
 
 @providers_bp.route('/<int:id>/invoice', methods=['POST'])
 @login_required
@@ -248,6 +302,9 @@ def add_invoice(id):
     
     sale_id_val = request.form.get('sale_id', '').strip()
     sale_id = int(sale_id_val) if sale_id_val and sale_id_val.isdigit() else None
+    if sale_id and not Sale.query.get(sale_id):
+        flash(f'La Venta / Ticket #{sale_id} no existe en el sistema. Déjalo vacío o selecciona una venta válida.', 'warning')
+        return redirect(url_for('providers_bp.detail', id=id))
     
     filename = None
     if 'comprobante' in request.files:
@@ -505,7 +562,11 @@ def edit_invoice(invoice_id):
     factura.descripcion = request.form.get('descripcion', '').strip()
     
     sale_id_val = request.form.get('sale_id', '').strip()
-    factura.sale_id = int(sale_id_val) if sale_id_val and sale_id_val.isdigit() else None
+    sale_id_parsed = int(sale_id_val) if sale_id_val and sale_id_val.isdigit() else None
+    if sale_id_parsed and not Sale.query.get(sale_id_parsed):
+        flash(f'La Venta / Ticket #{sale_id_parsed} no existe en el sistema. Déjalo vacío o selecciona una venta válida.', 'warning')
+        return redirect(url_for('providers_bp.detail', id=provider_id))
+    factura.sale_id = sale_id_parsed
 
     if 'comprobante' in request.files:
         file = request.files['comprobante']

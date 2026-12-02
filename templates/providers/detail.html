@@ -513,15 +513,15 @@
 
 <!-- Modal Nueva Factura -->
 <div class="modal fade" id="modalNuevaFactura" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-brand-blue text-white border-0">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg d-flex flex-column" style="max-height: 90vh; overflow: hidden;">
+            <div class="modal-header bg-brand-blue text-white border-0 flex-shrink-0">
                 <h5 class="modal-title fw-bold"><i class="fa-solid fa-file-invoice-dollar me-2"></i> Cargar Nueva Factura</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form action="{{ url_for('providers_bp.add_invoice', id=proveedor.id) }}" method="POST" enctype="multipart/form-data">
+            <form action="{{ url_for('providers_bp.add_invoice', id=proveedor.id) }}" method="POST" enctype="multipart/form-data" class="d-flex flex-column m-0" style="min-height: 0; flex: 1 1 auto; overflow: hidden;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <div class="modal-body p-4">
+                <div class="modal-body p-4" style="overflow-y: auto; -webkit-overflow-scrolling: touch;">
                     <div class="mb-3">
                         <label class="form-label fw-bold">Monto Total de Factura <span class="text-danger">*</span></label>
                         <div class="input-group">
@@ -532,11 +532,25 @@
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <label class="form-label fw-bold">Referencia (Opcional)</label>
-                            <input type="text" name="numero_factura" class="form-control bg-light" placeholder="Folio o serial">
+                            <input type="text" name="numero_factura" class="form-control bg-light fw-semibold" value="{{ default_ref_factura }}" placeholder="Folio o serial">
+                            <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">Sugerido según consecutivo del proveedor.</small>
                         </div>
                         <div class="col-md-6 mb-3">
                             <label class="form-label fw-bold">ID Venta / Ticket (Opcional)</label>
-                            <input type="number" name="sale_id" class="form-control bg-light" placeholder="Ej: 12">
+                            <input type="number" name="sale_id" id="newInvoiceSaleId" class="form-control bg-light fw-semibold" value="{{ default_sale_id or '' }}" placeholder="Ej: 12">
+                            {% if ventas_proveedor %}
+                            <select class="form-select form-select-sm bg-light mt-1" onchange="if(this.value !== '__KEEP__') document.getElementById('newInvoiceSaleId').value = this.value;">
+                                <option value="__KEEP__" disabled>-- Ventas recientes del proveedor ({{ ventas_proveedor|length }}) --</option>
+                                {% for v in ventas_proveedor %}
+                                <option value="{{ v.id }}" {% if default_sale_id == v.id %}selected{% endif %}>
+                                    #{{ v.id }} · {{ v.numero_factura or 'Ticket' }} (${{ (v.monto_total or 0)|cop }})
+                                </option>
+                                {% endfor %}
+                                <option value="">Sin venta vinculada (vacío)</option>
+                            </select>
+                            {% else %}
+                            <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">Sin ventas previas asociadas aún.</small>
+                            {% endif %}
                         </div>
                     </div>
                     <div class="row">
@@ -550,7 +564,7 @@
                         <textarea name="descripcion" class="form-control bg-light" rows="2" placeholder="Detalle de productos o concepto de la factura"></textarea>
                     </div>
                 </div>
-                <div class="modal-footer border-0 bg-light">
+                <div class="modal-footer border-0 bg-light flex-shrink-0">
                     <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-brand-blue rounded-pill px-4 fw-bold"><i class="fa-solid fa-save me-1"></i> Guardar Factura</button>
                 </div>
