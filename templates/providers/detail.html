@@ -267,10 +267,19 @@
                             <td class="text-start">
                                 <div class="text-truncate" style="max-width: 180px;" title="{{ p.observacion }}">{{ p.observacion or '-' }}</div>
                                 {% if p.comprobante %}
-                                <div class="mt-1">
+                                <div class="mt-1 d-flex align-items-center flex-wrap gap-1">
                                     <a href="/static/{{ p.comprobante }}" target="_blank" class="badge bg-warning bg-opacity-10 text-dark border border-warning text-decoration-none rounded-pill px-2 py-1" style="font-size: 0.72rem;">
                                         <i class="fa-solid fa-image text-warning me-1"></i> Ver Comprobante
                                     </a>
+                                    <button type="button" class="badge bg-light text-secondary border rounded-pill px-2 py-1" style="font-size: 0.7rem;" data-bs-toggle="modal" data-bs-target="#modalComprobanteAbono{{ p.id }}" title="Cambiar comprobante">
+                                        <i class="fa-solid fa-paperclip me-1"></i> Cambiar
+                                    </button>
+                                </div>
+                                {% else %}
+                                <div class="mt-1">
+                                    <button type="button" class="badge bg-primary bg-opacity-10 text-primary border border-primary rounded-pill px-2 py-1" style="font-size: 0.72rem;" data-bs-toggle="modal" data-bs-target="#modalComprobanteAbono{{ p.id }}" title="Adjuntar imagen de comprobante">
+                                        <i class="fa-solid fa-paperclip me-1"></i> Adjuntar Comprobante
+                                    </button>
                                 </div>
                                 {% endif %}
                             </td>
@@ -295,6 +304,9 @@
                             <td class="text-end fw-bold text-success">+${{ p.monto_abonado|cop }}</td>
                             <td class="text-center pe-4 text-nowrap">
                                 <div class="d-flex align-items-center justify-content-center gap-1">
+                                    <button type="button" class="btn btn-sm text-primary bg-light border border-primary rounded-circle shadow-sm" style="width: 28px; height: 28px; padding: 0; line-height: 26px;" data-bs-toggle="modal" data-bs-target="#modalComprobanteAbono{{ p.id }}" title="{{ 'Cambiar Comprobante' if p.comprobante else 'Adjuntar Comprobante' }}">
+                                        <i class="fa-solid fa-paperclip" style="font-size: 0.75rem;"></i>
+                                    </button>
                                     <button type="button" class="btn btn-sm text-brand-black bg-light border border-dark rounded-circle shadow-sm" style="width: 28px; height: 28px; padding: 0; line-height: 26px;" data-bs-toggle="modal" data-bs-target="#modalEditarAbono{{ p.id }}" title="Editar Abono">
                                         <i class="fa-solid fa-pen" style="font-size: 0.75rem;"></i>
                                     </button>
@@ -306,17 +318,58 @@
                                     </form>
                                 </div>
 
+                                <!-- Modal Adjuntar / Cambiar Comprobante de Abono -->
+                                <div class="modal fade text-start text-wrap" id="modalComprobanteAbono{{ p.id }}" tabindex="-1" aria-hidden="true" style="white-space: normal;">
+                                    <div class="modal-dialog modal-dialog-centered">
+                                        <div class="modal-content border-0 shadow-lg rounded-4">
+                                            <div class="modal-header bg-dark text-white border-0">
+                                                <h5 class="modal-title fw-bold"><i class="fa-solid fa-paperclip me-2 text-warning"></i> {{ 'Cambiar Comprobante' if p.comprobante else 'Adjuntar Comprobante' }}</h5>
+                                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                                            </div>
+                                            <form action="{{ url_for('providers_bp.upload_payment_receipt', payment_id=p.id) }}" method="POST" enctype="multipart/form-data">
+                                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                <div class="modal-body p-4">
+                                                    <div class="p-3 bg-light rounded-3 border mb-3 small">
+                                                        <div><strong>Fecha:</strong> {{ p.fecha_pago.strftime('%d/%m/%Y %I:%M %p') }}</div>
+                                                        <div><strong>Monto:</strong> <span class="text-success fw-bold">${{ p.monto_abonado|cop }}</span> · <strong>Método:</strong> {{ 'Efectivo' if (p.metodo_pago == 'efectivo' or not p.metodo_pago) else p.metodo_pago }}</div>
+                                                        {% if p.observacion %}<div><strong>Obs:</strong> {{ p.observacion }}</div>{% endif %}
+                                                    </div>
+                                                    {% if p.comprobante %}
+                                                    <div class="mb-3">
+                                                        <label class="form-label small fw-bold text-muted">Comprobante Actual</label>
+                                                        <div>
+                                                            <a href="/static/{{ p.comprobante }}" target="_blank" class="btn btn-sm btn-outline-warning text-dark rounded-pill fw-semibold">
+                                                                <i class="fa-solid fa-up-right-from-square me-1"></i> Abrir Comprobante Actual
+                                                            </a>
+                                                        </div>
+                                                    </div>
+                                                    {% endif %}
+                                                    <div class="mb-2">
+                                                        <label class="form-label fw-bold">Seleccionar Imagen o PDF <span class="text-danger">*</span></label>
+                                                        <input type="file" name="comprobante" class="form-control bg-light" accept=".png,.jpg,.jpeg,.webp,.pdf" required>
+                                                        <small class="text-muted d-block mt-1">Formatos permitidos: PNG, JPG, JPEG, WEBP o PDF.</small>
+                                                    </div>
+                                                </div>
+                                                <div class="modal-footer border-0 bg-light">
+                                                    <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                                                    <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold"><i class="fa-solid fa-upload me-1"></i> Guardar Comprobante</button>
+                                                </div>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <!-- Modal Editar Abono -->
                                 <div class="modal fade text-start text-wrap" id="modalEditarAbono{{ p.id }}" tabindex="-1" aria-hidden="true" style="white-space: normal;">
-                                    <div class="modal-dialog modal-dialog-centered">
-                                        <div class="modal-content border-0 shadow-lg">
-                                            <div class="modal-header bg-success text-white border-0">
+                                    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+                                        <div class="modal-content border-0 shadow-lg d-flex flex-column" style="max-height: 90vh; overflow: hidden;">
+                                            <div class="modal-header bg-success text-white border-0 flex-shrink-0">
                                                 <h5 class="modal-title fw-bold"><i class="fa-solid fa-pen-to-square me-2"></i> Editar Abono</h5>
                                                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                                             </div>
-                                            <form action="{{ url_for('providers_bp.edit_payment', payment_id=p.id) }}" method="POST">
+                                            <form action="{{ url_for('providers_bp.edit_payment', payment_id=p.id) }}" method="POST" enctype="multipart/form-data" class="d-flex flex-column m-0" style="min-height: 0; flex: 1 1 auto; overflow: hidden;">
                                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                                <div class="modal-body p-4">
+                                                <div class="modal-body p-4" style="overflow-y: auto; -webkit-overflow-scrolling: touch;">
                                                     <div class="mb-3">
                                                         <label class="form-label fw-bold">Monto del Abono <span class="text-danger">*</span></label>
                                                         <div class="input-group">
@@ -332,11 +385,16 @@
                                                         {% else %}
                                                         <select name="branch_id" class="form-select bg-light fw-semibold border-primary" required>
                                                             <option value="" disabled {% if not p.branch_id %}selected{% endif %}>-- Selecciona el Local con saldo a favor --</option>
+                                                            {% set ns_br = namespace(found=false) %}
                                                             {% for b in sucursales %}
+                                                            {% if p.branch_id == b.id %}{% set ns_br.found = true %}{% endif %}
                                                             <option value="{{ b.id }}" {% if p.branch_id == b.id %}selected{% endif %}>
                                                                 🏪 {{ b.nombre }} — Saldo a favor: ${{ (b.saldo_disponible or 0)|cop }}
                                                             </option>
                                                             {% endfor %}
+                                                            {% if p.branch and not ns_br.found %}
+                                                            <option value="{{ p.branch.id }}" selected>🏪 {{ p.branch.nombre }} (Local original del abono)</option>
+                                                            {% endif %}
                                                         </select>
                                                         {% endif %}
                                                         <small class="text-muted d-block mt-1" style="font-size: 0.74rem;">
@@ -359,8 +417,15 @@
                                                         <label class="form-label fw-bold">Observaciones (Opcional)</label>
                                                         <input type="text" name="observacion" class="form-control bg-light" value="{{ p.observacion or '' }}" placeholder="Ej: Transferencia Bancolombia, Efectivo en local, etc.">
                                                     </div>
+                                                    <div class="mb-2">
+                                                        <label class="form-label fw-bold">Comprobante / Soporte (Imagen o PDF)</label>
+                                                        <input type="file" name="comprobante" class="form-control bg-light" accept=".png,.jpg,.jpeg,.webp,.pdf">
+                                                        {% if p.comprobante %}
+                                                        <small class="text-muted d-block mt-1">Ya tiene comprobante: <a href="/static/{{ p.comprobante }}" target="_blank" class="fw-semibold">Ver actual</a> (sube otro para reemplazarlo)</small>
+                                                        {% endif %}
+                                                    </div>
                                                 </div>
-                                                <div class="modal-footer border-0 bg-light">
+                                                <div class="modal-footer border-0 bg-light flex-shrink-0">
                                                     <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
                                                     <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold"><i class="fa-solid fa-save me-1"></i> Actualizar Abono</button>
                                                 </div>
@@ -496,15 +561,15 @@
 
 <!-- Modal Nuevo Abono -->
 <div class="modal fade" id="modalNuevoAbono" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header bg-success text-white border-0">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg d-flex flex-column" style="max-height: 90vh; overflow: hidden;">
+            <div class="modal-header bg-success text-white border-0 flex-shrink-0">
                 <h5 class="modal-title fw-bold"><i class="fa-solid fa-hand-holding-dollar me-2"></i> Registrar Abono a Cuenta</h5>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form action="{{ url_for('providers_bp.add_payment', id=proveedor.id) }}" method="POST">
+            <form action="{{ url_for('providers_bp.add_payment', id=proveedor.id) }}" method="POST" enctype="multipart/form-data" class="d-flex flex-column m-0" style="min-height: 0; flex: 1 1 auto; overflow: hidden;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <div class="modal-body p-4">
+                <div class="modal-body p-4" style="overflow-y: auto; -webkit-overflow-scrolling: touch;">
                     <div class="alert alert-info border-0 mb-4 py-2 small">
                         <i class="fa-solid fa-circle-info me-1"></i> Al registrar este abono, la deuda del proveedor se descontará automáticamente.
                     </div>
@@ -558,8 +623,13 @@
                         <label class="form-label fw-bold">Observaciones (Opcional)</label>
                         <input type="text" name="observacion" class="form-control bg-light" placeholder="Ej: Pago factura #402, comprobante 9821...">
                     </div>
+                    <div class="mb-2">
+                        <label class="form-label fw-bold"><i class="fa-solid fa-image text-success me-1"></i> Adjuntar Comprobante (Imagen o PDF)</label>
+                        <input type="file" name="comprobante" class="form-control bg-light" accept=".png,.jpg,.jpeg,.webp,.pdf">
+                        <small class="text-muted d-block mt-1">Opcional · PNG, JPG, WEBP o PDF.</small>
+                    </div>
                 </div>
-                <div class="modal-footer border-0 bg-light">
+                <div class="modal-footer border-0 bg-light flex-shrink-0">
                     <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-success rounded-pill px-4 fw-bold"><i class="fa-solid fa-save me-1"></i> Guardar Abono</button>
                 </div>
@@ -577,5 +647,13 @@ function formatearMilesPuntos(input) {
         input.value = '';
     }
 }
+
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.modal').forEach(modalEl => {
+        if (modalEl.parentElement !== document.body) {
+            document.body.appendChild(modalEl);
+        }
+    });
+});
 </script>
 {% endblock %}

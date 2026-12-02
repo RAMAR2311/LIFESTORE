@@ -63,10 +63,31 @@ def _obtener_locales_con_saldo():
 
 providers_bp = Blueprint('providers_bp', __name__)
 
-ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'pdf'}
+ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'webp', 'pdf'}
 
 def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+
+def _guardar_comprobante_pago(file, provider_id, comprobante_anterior=None):
+    """Guarda el soporte/comprobante de un abono en static/uploads/providers y retorna su ruta relativa a static/."""
+    if not file or not file.filename or not allowed_file(file.filename):
+        return None
+    import uuid
+    ext = file.filename.rsplit('.', 1)[1].lower()
+    timestamp = datetime.now(pytz.timezone('America/Bogota')).strftime('%Y%m%d%H%M%S')
+    filename = f"abono_{provider_id}_{timestamp}_{uuid.uuid4().hex[:6]}.{ext}"
+    upload_folder = os.path.join(current_app.static_folder, 'uploads', 'providers')
+    os.makedirs(upload_folder, exist_ok=True)
+    file.save(os.path.join(upload_folder, filename))
+
+    if comprobante_anterior and str(comprobante_anterior).startswith('uploads/providers/'):
+        old_path = os.path.join(current_app.static_folder, comprobante_anterior)
+        if os.path.exists(old_path):
+            try:
+                os.remove(old_path)
+            except OSError:
+                pass
+    return f"uploads/providers/{filename}"
 
 @providers_bp.route('/')
 @login_required
@@ -294,12 +315,22 @@ def add_payment(id):
         flash('El abono solo puede salir de un Local comercial que facture (no de Bodega).', 'danger')
         return redirect(url_for('providers_bp.detail', id=id))
 
+    comprobante_rel = None
+    if 'comprobante' in request.files:
+        f_comp = request.files['comprobante']
+        if f_comp and f_comp.filename:
+            if not allowed_file(f_comp.filename):
+                flash('Formato de comprobante no permitido. Usa PNG, JPG, WEBP o PDF.', 'warning')
+                return redirect(url_for('providers_bp.detail', id=id))
+            comprobante_rel = _guardar_comprobante_pago(f_comp, id)
+
     nuevo_pago = ProviderPayment(
         provider_id=id,
         branch_id=branch_id,
         monto_abonado=monto_abonado,
         metodo_pago=metodo_pago,
-        observacion=observacion
+        observacion=observacion,
+        comprobante=comprobante_rel
     )
     
     db.session.add(nuevo_pago)
@@ -413,6 +444,14 @@ def delete_payment(payment_id):
             gasto_asoc = Expense.query.get(pago.expense_id)
             if gasto_asoc:
                 db.session.delete(gasto_asoc)
+
+        if pago.comprobante and str(pago.comprobante).startswith('uploads/providers/'):
+            comp_path = os.path.join(current_app.static_folder, pago.comprobante)
+            if os.path.exists(comp_path):
+                try:
+                    os.remove(comp_path)
+                except OSError:
+                    pass
 
         db.session.delete(pago)
         db.session.commit()
@@ -533,6 +572,16 @@ def edit_payment(payment_id):
     pago.metodo_pago = metodo_pago
     pago.branch_id = branch_id
 
+    if 'comprobante' in request.files:
+        f_comp = request.files['comprobante']
+        if f_comp and f_comp.filename:
+            if not allowed_file(f_comp.filename):
+                flash('Formato de comprobante no permitido. Usa PNG, JPG, WEBP o PDF.', 'warning')
+                return redirect(url_for('providers_bp.detail', id=provider_id))
+            nuevo_comp = _guardar_comprobante_pago(f_comp, provider_id, pago.comprobante)
+            if nuevo_comp:
+                pago.comprobante = nuevo_comp
+
     try:
         # Sincronizar o crear/eliminar el Gasto del Local asociado para que se refleje en el Arqueo y Cierre de ese Local
         desc_gasto = f"Abono a Proveedor {proveedor.nombre if proveedor else ''}".strip()
@@ -595,5 +644,40 @@ def edit_payment(payment_id):
     except Exception as e:
         db.session.rollback()
         flash(f'Error al actualizar el abono: {str(e)}', 'danger')
+
+    return redirect(url_for('providers_bp.detail', id=provider_id))
+
+
+@providers_bp.route('/payment/<int:payment_id>/comprobante', methods=['POST'])
+@login_required
+def upload_payment_receipt(payment_id):
+    """Permite adjuntar o reemplazar únicamente la imagen/PDF de comprobante a cualquier abono (nuevo o antiguo)."""
+    pago = ProviderPayment.query.get_or_404(payment_id)
+    provider_id = pago.provider_id
+
+    if 'comprobante' not in request.files:
+        flash('Debes seleccionar un archivo de comprobante.', 'warning')
+        return redirect(url_for('providers_bp.detail', id=provider_id))
+
+    f_comp = request.files['comprobante']
+    if not f_comp or not f_comp.filename:
+        flash('No seleccionaste ninguna imagen o PDF.', 'warning')
+        return redirect(url_for('providers_bp.detail', id=provider_id))
+
+    if not allowed_file(f_comp.filename):
+        flash('Formato no válido. Adjunta PNG, JPG, WEBP o PDF.', 'danger')
+        return redirect(url_for('providers_bp.detail', id=provider_id))
+
+    try:
+        nuevo_comp = _guardar_comprobante_pago(f_comp, provider_id, pago.comprobante)
+        if nuevo_comp:
+            pago.comprobante = nuevo_comp
+            db.session.commit()
+            flash('Comprobante del abono adjuntado correctamente.', 'success')
+        else:
+            flash('No se pudo procesar el archivo seleccionado.', 'danger')
+    except Exception as e:
+        db.session.rollback()
+        flash(f'Error al guardar el comprobante: {str(e)}', 'danger')
 
     return redirect(url_for('providers_bp.detail', id=provider_id))

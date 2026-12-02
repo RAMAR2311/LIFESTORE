@@ -263,8 +263,7 @@
                     </td>
                     <td class="text-end pe-3 text-nowrap">
                         <div class="d-inline-flex align-items-center justify-content-end gap-1 flex-nowrap">
-                            {% if not w.replacement_product_id and w.resolution not in ['Entregada', 'Repuesto
-                            (Pérdida)', 'Cambio Entregado'] %}
+                            {% if not w.replacement_product_id and w.resolution not in ['Entregada', 'Repuesto (Pérdida)', 'Cambio Entregado'] %}
                             {% if w.es_celular %}
                             <!-- CELULAR: Botones simétricos y compactos (Cambio | Taller) -->
                             <button type="button"
@@ -970,14 +969,14 @@
 
     const ACCESORIOS_CATALOGO = [
         {% for acc in accesorios_disponibles %}
-    {
-        id: { { acc.id } },
-        sku: { { (acc.sku or '')| tojson } },
-        nombre: { { (acc.nombre or '')| tojson } },
-        costo: { { (acc.precio_costo or 0)| float } },
-        stock_global: { { (acc.total_stock or 0)| int } }
-    } {% if not loop.last %}, {% endif %}
-    {% endfor %}
+        {
+            id: {{ acc.id }},
+            sku: {{ (acc.sku or '')|tojson }},
+            nombre: {{ (acc.nombre or '')|tojson }},
+            costo: {{ (acc.precio_costo or 0)|float }},
+            stock_global: {{ (acc.total_stock or 0)|int }}
+        }{% if not loop.last %},{% endif %}
+        {% endfor %}
     ];
 
     function normAccStr(s) {
@@ -1285,7 +1284,7 @@
                             placeholder="Ej: Se verificó que el cable/cargador no daba carga y se entregó uno nuevo sellado..."></textarea>
                     </div>
                 </div>
-                <div class="modal-footer border-top py-2 bg-light">
+                <div class="modal-footer border-top py-2 bg-light flex-shrink-0">
                     <button type="button" class="btn btn-light rounded-pill btn-sm px-3"
                         data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-danger rounded-pill btn-sm px-4 fw-bold shadow-sm">
@@ -1299,17 +1298,17 @@
 
 <!-- Modal Compartido: Dar Cambio por Garantía (Entrega de Equipo de Reemplazo y Gestión Financiera de Excedente) -->
 <div class="modal fade" id="modalDarCambioGarantia" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content border-0 shadow-lg rounded-4">
-            <div class="modal-header bg-primary text-white border-0 py-3">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-4 d-flex flex-column" style="max-height: 90vh; overflow: hidden;">
+            <div class="modal-header bg-primary text-white border-0 py-3 flex-shrink-0">
                 <h6 class="modal-title fw-bold mb-0">
                     <i class="fa-solid fa-rotate me-2"></i>Dar Cambio por Garantía (Reemplazo &amp; Excedente / Upgrade)
                 </h6>
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <form method="POST" id="formDarCambioGarantia" action="">
+            <form method="POST" id="formDarCambioGarantia" action="" class="d-flex flex-column m-0" style="min-height: 0; flex: 1 1 auto; overflow: hidden;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <div class="modal-body p-4 text-start">
+                <div class="modal-body p-4 text-start" style="overflow-y: auto; -webkit-overflow-scrolling: touch;">
                     <!-- 1. Resumen del Equipo que Ingresó por Garantía -->
                     <div class="p-3 bg-light rounded-3 border mb-3 small">
                         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
@@ -1434,7 +1433,7 @@
                             placeholder="Ej: Se autoriza cambio mano a mano por falla en placa, o cliente realiza upgrade pagando excedente..."></textarea>
                     </div>
                 </div>
-                <div class="modal-footer border-top py-2 bg-light">
+                <div class="modal-footer border-top py-2 bg-light flex-shrink-0">
                     <button type="button" class="btn btn-light rounded-pill btn-sm px-3"
                         data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-primary rounded-pill btn-sm px-4 fw-bold shadow-sm">
@@ -1451,23 +1450,23 @@
 
     const CELULARES_CAMBIO_LIST = [
         {% for cel in celulares_disponibles %}
-    {% set sede_info = sede_celular_map.get(cel.id, {}) %}
-    {
-        id: { { cel.id } },
-        tipo: 'celular',
-            nombre: { { (cel.nombre or '')| tojson } },
-        code: { { (cel.imei or cel.sku or '')| tojson } },
-        memoria: { { (cel.memoria or '')| tojson } },
-        color: { { (cel.color or '')| tojson } },
-        sede_nombre: { { (sede_info.get('branch_nombre', 'Inventario')) | tojson } },
-        precio_sugerido: { { (cel.precio_sugerido or 0)| float } },
-        stock: 1,
+        {% set sede_info = sede_celular_map.get(cel.id, {}) %}
+        {
+            id: {{ cel.id }},
+            tipo: 'celular',
+            nombre: {{ (cel.nombre or '')|tojson }},
+            code: {{ (cel.imei or cel.sku or '')|tojson }},
+            memoria: {{ (cel.memoria or '')|tojson }},
+            color: {{ (cel.color or '')|tojson }},
+            sede_nombre: {{ (sede_info.get('branch_nombre', 'Inventario'))|tojson }},
+            precio_sugerido: {{ (cel.precio_sugerido or 0)|float }},
+            stock: 1,
             variantes: []
-    } {% if not loop.last %}, {% endif %}
-    {% endfor %}
+        }{% if not loop.last %},{% endif %}
+        {% endfor %}
     ];
 
-    const ACCESORIOS_CAMBIO_LIST = {{ accesorios_cambio_data| tojson | safe }};
+    const ACCESORIOS_CAMBIO_LIST = {{ accesorios_cambio_data|tojson|safe }};
     let cambioEsCelularActual = true;
     let cambioItemSeleccionadoActual = null;
 
@@ -1492,7 +1491,7 @@
             return;
         }
         const num = parseInt(digits, 10);
-        inp.value = isNaN(num) ? '0' : num.toLocaleString('es-CO');
+        inp.value = isNaN(num) ? '0' : num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
     }
 
     function obtenerListaCambioActiva() {
@@ -1672,6 +1671,14 @@
         const modalEl = document.getElementById('modalDarCambioGarantia');
         bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.modal').forEach(modalEl => {
+            if (modalEl.parentElement !== document.body) {
+                document.body.appendChild(modalEl);
+            }
+        });
+    });
 
     document.getElementById('formDarCambioGarantia')?.addEventListener('submit', function (e) {
         const pid = (document.getElementById('cambioGarProductIdHidden')?.value || '').trim();
