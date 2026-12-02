@@ -246,16 +246,20 @@
                             </button>
                             <ul class="dropdown-menu shadow-sm border-0">
                                 <li><a class="dropdown-item fw-bold text-warning small" href="#"
-                                        onclick="updateWarrantyStatus({{ w.id }}, 'Pendiente')"><i
+                                        data-id="{{ w.id }}" data-status="Pendiente"
+                                        onclick="updateWarrantyStatus(this.dataset.id, this.dataset.status)"><i
                                             class="fa-solid fa-clock me-2"></i> Pendiente</a></li>
                                 <li><a class="dropdown-item fw-bold text-info small" href="#"
-                                        onclick="updateWarrantyStatus({{ w.id }}, 'En Revisión')"><i
+                                        data-id="{{ w.id }}" data-status="En Revisión"
+                                        onclick="updateWarrantyStatus(this.dataset.id, this.dataset.status)"><i
                                             class="fa-solid fa-magnifying-glass me-2"></i> En Revisión</a></li>
                                 <li><a class="dropdown-item fw-bold text-success small" href="#"
-                                        onclick="updateWarrantyStatus({{ w.id }}, 'Resuelto')"><i
+                                        data-id="{{ w.id }}" data-status="Resuelto"
+                                        onclick="updateWarrantyStatus(this.dataset.id, this.dataset.status)"><i
                                             class="fa-solid fa-check-circle me-2"></i> Resuelto</a></li>
                                 <li><a class="dropdown-item fw-bold text-danger small" href="#"
-                                        onclick="updateWarrantyStatus({{ w.id }}, 'Rechazado')"><i
+                                        data-id="{{ w.id }}" data-status="Rechazado"
+                                        onclick="updateWarrantyStatus(this.dataset.id, this.dataset.status)"><i
                                             class="fa-solid fa-xmark me-2"></i> Rechazado</a></li>
                             </ul>
                         </div>
@@ -967,17 +971,7 @@
         }
     }
 
-    const ACCESORIOS_CATALOGO = [
-        {% for acc in accesorios_disponibles %}
-        {
-            id: {{ acc.id }},
-            sku: {{ (acc.sku or '')|tojson }},
-            nombre: {{ (acc.nombre or '')|tojson }},
-            costo: {{ (acc.precio_costo or 0)|float }},
-            stock_global: {{ (acc.total_stock or 0)|int }}
-        }{% if not loop.last %},{% endif %}
-        {% endfor %}
-    ];
+    const ACCESORIOS_CATALOGO = JSON.parse(document.getElementById('warrAccCatalogoJson')?.textContent || '[]');
 
     function normAccStr(s) {
         return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -1445,28 +1439,15 @@
     </div>
 </div>
 
+<script type="text/plain" id="warrAccCatalogoJson">[{% for acc in accesorios_disponibles %}{"id":{{ acc.id }},"sku":{{ (acc.sku or '')|tojson }},"nombre":{{ (acc.nombre or '')|tojson }},"costo":{{ (acc.precio_costo or 0)|float }},"stock_global":{{ (acc.total_stock or 0)|int }}}{% if not loop.last %},{% endif %}{% endfor %}]</script>
+<script type="text/plain" id="warrCelCambioJson">[{% for cel in celulares_disponibles %}{% set sede_info = sede_celular_map.get(cel.id, {}) %}{"id":{{ cel.id }},"tipo":"celular","nombre":{{ (cel.nombre or '')|tojson }},"code":{{ (cel.imei or cel.sku or '')|tojson }},"memoria":{{ (cel.memoria or '')|tojson }},"color":{{ (cel.color or '')|tojson }},"sede_nombre":{{ (sede_info.get('branch_nombre', 'Inventario'))|tojson }},"precio_sugerido":{{ (cel.precio_sugerido or 0)|float }},"stock":1,"variantes":[]}{% if not loop.last %},{% endif %}{% endfor %}]</script>
+<script type="text/plain" id="warrAccCambioJson">{{ accesorios_cambio_data|tojson|safe }}</script>
+
 <script>
     const URL_DAR_CAMBIO_GARANTIA_TPL = "{{ url_for('warranties_bp.dar_cambio_garantia', id=999999999) }}";
 
-    const CELULARES_CAMBIO_LIST = [
-        {% for cel in celulares_disponibles %}
-        {% set sede_info = sede_celular_map.get(cel.id, {}) %}
-        {
-            id: {{ cel.id }},
-            tipo: 'celular',
-            nombre: {{ (cel.nombre or '')|tojson }},
-            code: {{ (cel.imei or cel.sku or '')|tojson }},
-            memoria: {{ (cel.memoria or '')|tojson }},
-            color: {{ (cel.color or '')|tojson }},
-            sede_nombre: {{ (sede_info.get('branch_nombre', 'Inventario'))|tojson }},
-            precio_sugerido: {{ (cel.precio_sugerido or 0)|float }},
-            stock: 1,
-            variantes: []
-        }{% if not loop.last %},{% endif %}
-        {% endfor %}
-    ];
-
-    const ACCESORIOS_CAMBIO_LIST = {{ accesorios_cambio_data|tojson|safe }};
+    const CELULARES_CAMBIO_LIST = JSON.parse(document.getElementById('warrCelCambioJson')?.textContent || '[]');
+    const ACCESORIOS_CAMBIO_LIST = JSON.parse(document.getElementById('warrAccCambioJson')?.textContent || '[]');
     let cambioEsCelularActual = true;
     let cambioItemSeleccionadoActual = null;
 
