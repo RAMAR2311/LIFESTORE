@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>LifeStore - Celulares</title>
     <!-- Favicon y PWA con nuevo logo de alta definición -->
     <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon-32x32.png') }}?v=16">
@@ -2696,6 +2697,53 @@
         window.parseCOP = parseCOP;
         window.formatInputCOP = formatInputCOP;
         window.initCopMilesInputs = initCopMilesInputs;
+
+        // Auto-renovación silenciosa de CSRF en PWA / cambio de pestaña / reposo Mac o móvil
+        (function () {
+            let lastCsrfSync = Date.now();
+            let syncingCsrf = false;
+
+            function applyCsrfToken(token) {
+                if (!token) return;
+                const meta = document.querySelector('meta[name="csrf-token"]');
+                if (meta) meta.setAttribute('content', token);
+                document.querySelectorAll('input[name="csrf_token"]').forEach(el => {
+                    el.value = token;
+                });
+                lastCsrfSync = Date.now();
+            }
+
+            async function refreshCsrfToken(force) {
+                if (syncingCsrf) return;
+                if (!force && (Date.now() - lastCsrfSync) < 60000) return;
+                syncingCsrf = true;
+                try {
+                    const res = await fetch('/api/csrf-token', {
+                        method: 'GET',
+                        credentials: 'same-origin',
+                        cache: 'no-store'
+                    });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data && data.csrf_token) applyCsrfToken(data.csrf_token);
+                    }
+                } catch (_) {
+                } finally {
+                    syncingCsrf = false;
+                }
+            }
+
+            document.addEventListener('visibilitychange', function () {
+                if (!document.hidden) refreshCsrfToken(false);
+            });
+            window.addEventListener('pageshow', function (e) {
+                if (e.persisted) refreshCsrfToken(true);
+            });
+            setInterval(function () {
+                if (!document.hidden) refreshCsrfToken(true);
+            }, 25 * 60 * 1000);
+            window.refreshCsrfToken = refreshCsrfToken;
+        })();
 
         // FIX GLOBAL BOOTSTRAP MODALS PWA & MOBILE (Evita solapamiento de backdrop o bloqueo de clics en iOS/Android)
         document.addEventListener('show.bs.modal', function (event) {

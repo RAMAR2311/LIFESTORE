@@ -1,11 +1,12 @@
 import os
+from datetime import timedelta
 from dotenv import load_dotenv
 load_dotenv()  # Carga variables desde .env (incluye OPENAI_API_KEY)
-from flask import Flask, redirect, url_for, send_from_directory, session
+from flask import Flask, redirect, url_for, send_from_directory, session, request, jsonify, flash
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
 from flask_login import LoginManager, current_user
-from flask_wtf.csrf import CSRFProtect
+from flask_wtf.csrf import CSRFProtect, CSRFError, generate_csrf
 
 # Importar la instancia de db y modelos desde models
 from models import (
@@ -50,10 +51,35 @@ def create_app():
     app.config['UPLOAD_FOLDER'] = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'uploads')
     os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
+    # Optimización CSRF & Sesión para PWA / Mac / Móvil (evita "The CSRF token has expired" tras 1h o reposo)
+    app.config['WTF_CSRF_TIME_LIMIT'] = None
+    app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=7)
+
     # Inicializar Extensiones
     db.init_app(app)
     Migrate(app, db)
     CSRFProtect(app)
+
+    @app.before_request
+    def _keep_session_permanent():
+        if current_user.is_authenticated:
+            session.permanent = True
+
+    @app.errorhandler(CSRFError)
+    def handle_csrf_error(e):
+        wants_json = (
+            request.is_json
+            or request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+            or request.accept_mimetypes.best == 'application/json'
+        )
+        if wants_json:
+            return jsonify({
+                'success': False,
+                'error': 'El token de seguridad se renovó por inactividad. Por favor intenta de nuevo.',
+                'csrf_token': generate_csrf()
+            }), 400
+        flash('La pantalla llevaba tiempo abierta o en reposo y se renovó la seguridad automáticamente. Por favor vuelve a confirmar la acción.', 'warning')
+        return redirect(request.referrer or url_for('index'))
     
     login_manager = LoginManager()
     login_manager.login_view = 'auth_bp.login'
@@ -462,7 +488,8 @@ def create_app():
                 'auth_bp.login',
                 'static',
                 'service_worker',
-                'manifest'
+                'manifest',
+                'api_csrf_token'
             )
             or request.path.startswith('/static/')
         ):
@@ -515,6 +542,12 @@ def create_app():
 
         # Por defecto, Vendedores van directo a Caja Visual
         return redirect(url_for('sales_bp.caja_visual'))
+
+    @app.route('/api/csrf-token', methods=['GET'])
+    def api_csrf_token():
+        resp = jsonify({'csrf_token': generate_csrf()})
+        resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        return resp
 
     @app.route('/sw.js')
     def service_worker():
