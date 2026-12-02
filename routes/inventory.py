@@ -2,7 +2,7 @@ import os
 from werkzeug.utils import secure_filename
 from flask import current_app, Blueprint, render_template, request, redirect, url_for, flash, abort, send_file, send_from_directory, jsonify
 from flask_login import login_required, current_user
-from models import db, Product, StockAdjustment, ProductVariant, Branch, BranchStock
+from models import db, Product, StockAdjustment, ProductVariant, Branch, BranchStock, obtener_hora_bogota
 from services.stock_service import get_or_create_branch_stock, sync_global_product_stock, get_product_stock_distribution
 from decorators import admin_required, admin_or_bodega_required
 from flask import session
@@ -33,13 +33,9 @@ def _resolve_target_branch_id(form_branch_id=None):
     default_b = Branch.query.filter_by(activa=True).first()
     return default_b.id if default_b else 1
 
-@inventory_bp.route('/', methods=['GET'])
-@login_required
-def index():
-    tipo = 'bodega' if current_user.rol in ['bodega', 'vendedor_bodega'] else 'tienda'
-    page = request.args.get('page', 1, type=int)
+def _build_inventory_base_query():
+    """Construye la consulta filtrada de inventario de accesorios compartida entre vista y exportación Excel."""
     q = request.args.get('q', '').strip()
-    per_page = 50
 
     active_b_id = None
     if current_user.rol in ['admin', 'coordinador']:
@@ -63,20 +59,16 @@ def index():
     else:
         base_query = Product.query.filter_by(tipo_inventario='tienda')
 
-    # Si es vendedor de tienda, solo puede ver productos con stock > 0 en su sucursal asignada
     if current_user.rol == 'vendedor':
         if not active_b_id:
-            # Si el vendedor no tiene sucursal asignada, se le asigna la principal o no ve nada
             default_b = Branch.query.filter_by(tipo='tienda', activa=True).first()
             active_b_id = default_b.id if default_b else 1
 
-        # Filtrar productos que tengan BranchStock en su sucursal con cantidad > 0
         base_query = base_query.join(
             BranchStock,
             (BranchStock.product_id == Product.id) & (BranchStock.branch_id == active_b_id)
         ).filter(BranchStock.cantidad > 0).distinct()
     elif current_user.rol in ['admin', 'coordinador'] and active_b_id is not None:
-        # Admin o coordinador con sucursal seleccionada: filtrar productos que tengan stock > 0 en esa sede
         base_query = base_query.join(
             BranchStock,
             (BranchStock.product_id == Product.id) & (BranchStock.branch_id == active_b_id)
@@ -95,7 +87,17 @@ def index():
                     )
                 )
 
+    return base_query, active_b_id, q
+
+
+@inventory_bp.route('/', methods=['GET'])
+@login_required
+def index():
     from sqlalchemy.orm import selectinload
+
+    page = request.args.get('page', 1, type=int)
+    per_page = 50
+    base_query, active_b_id, q = _build_inventory_base_query()
 
     # Calcular IDs filtrados sin selectinload para KPIs rápidos en SQL
     filtered_ids_sq = base_query.with_entities(Product.id).subquery()
@@ -203,6 +205,118 @@ def index():
         todas_sucursales=todas_sucursales,
         q=q
     )
+
+
+@inventory_bp.route('/exportar-excel', methods=['GET'])
+@login_required
+def exportar_excel():
+    """Exporta a Excel (.xlsx) el inventario actual de accesorios respetando sede, rol y búsqueda."""
+    from sqlalchemy.orm import selectinload
+    from services.excel_service import build_excel_workbook_bytes
+
+    base_query, active_b_id, _q = _build_inventory_base_query()
+    productos = base_query.options(selectinload(Product.variantes)).order_by(Product.nombre.asc()).all()
+
+    todas_sucursales = Branch.query.filter_by(activa=True).order_by(Branch.tipo.desc(), Branch.nombre.asc()).all()
+    branch_by_id = {b.id: b for b in todas_sucursales}
+    prod_ids = [p.id for p in productos]
+    bs_all = BranchStock.query.filter(BranchStock.product_id.in_(prod_ids)).all() if prod_ids else []
+
+    bs_map = {}
+    for bs in bs_all:
+        bs_map[(bs.product_id, bs.branch_id, bs.variant_id)] = int(bs.cantidad or 0)
+
+    mostrar_costo = (current_user.rol != 'coordinador')
+    es_vendedor = (current_user.rol == 'vendedor')
+    sede_activa = branch_by_id.get(active_b_id) if active_b_id else None
+
+    stock_col_title = f'Stock ({sede_activa.nombre})' if sede_activa else 'Stock Total'
+    headers = ['SKU', 'Producto', 'Subcategoría / Variante', stock_col_title]
+
+    if not es_vendedor:
+        if sede_activa:
+            headers.append('Stock Total Global')
+        for b in todas_sucursales:
+            headers.append(f'Stock {b.codigo}')
+
+    currency_cols = []
+    if mostrar_costo:
+        headers.append('Precio Costo')
+        currency_cols.append(len(headers))
+    headers.append('Precio Mínimo')
+    currency_cols.append(len(headers))
+    headers.append('Precio Sugerido')
+    currency_cols.append(len(headers))
+    if mostrar_costo:
+        headers.append('Costo Total (Stock)')
+        currency_cols.append(len(headers))
+    headers.append('Valor Venta Estimado')
+    currency_cols.append(len(headers))
+
+    def _append_product_row(rows_list, p, var_name, stock_actual, stock_global, branch_vals, costo_u, min_u, sug_u):
+        row = [p.sku or '', p.nombre or '', var_name, stock_actual]
+        if not es_vendedor:
+            if sede_activa:
+                row.append(stock_global)
+            row.extend(branch_vals)
+        if mostrar_costo:
+            row.append(costo_u)
+        row.extend([min_u, sug_u])
+        if mostrar_costo:
+            row.append(stock_actual * costo_u)
+        row.append(stock_actual * sug_u)
+        rows_list.append(row)
+
+    rows = []
+    for p in productos:
+        base_costo = float(p.precio_costo or 0)
+        base_min = float(p.precio_minimo or 0)
+        base_sug = float(p.precio_sugerido or 0)
+
+        if p.variantes:
+            variantes_ord = sorted(p.variantes, key=lambda v: (v.nombre_variante or '').lower())
+            emitted_variant = False
+            for v in variantes_ord:
+                stock_global = int(v.cantidad_stock or 0)
+                stock_actual = bs_map.get((p.id, active_b_id, v.id), 0) if active_b_id is not None else stock_global
+                if active_b_id is not None and stock_actual <= 0:
+                    continue
+
+                branch_vals = [bs_map.get((p.id, b.id, v.id), 0) for b in todas_sucursales] if not es_vendedor else []
+                costo_u = float(v.precio_costo if v.precio_costo is not None else base_costo)
+                min_u = float(v.precio_minimo if v.precio_minimo is not None else base_min)
+                sug_u = float(v.precio_sugerido if v.precio_sugerido is not None else base_sug)
+
+                _append_product_row(rows, p, v.nombre_variante or '-', stock_actual, stock_global, branch_vals, costo_u, min_u, sug_u)
+                emitted_variant = True
+
+            if not emitted_variant:
+                stock_global = int(p.total_stock or 0)
+                stock_actual = bs_map.get((p.id, active_b_id, None), 0) if active_b_id is not None else stock_global
+                branch_vals = [bs_map.get((p.id, b.id, None), 0) for b in todas_sucursales] if not es_vendedor else []
+                _append_product_row(rows, p, '-', stock_actual, stock_global, branch_vals, base_costo, base_min, base_sug)
+        else:
+            stock_global = int(p.cantidad_stock or 0)
+            stock_actual = bs_map.get((p.id, active_b_id, None), 0) if active_b_id is not None else stock_global
+            branch_vals = [bs_map.get((p.id, b.id, None), 0) for b in todas_sucursales] if not es_vendedor else []
+            _append_product_row(rows, p, '-', stock_actual, stock_global, branch_vals, base_costo, base_min, base_sug)
+
+    output = build_excel_workbook_bytes(
+        sheet_title='Inventario Accesorios',
+        headers=headers,
+        rows=rows,
+        text_cols=(1,),
+        currency_cols=currency_cols,
+    )
+    fecha_str = obtener_hora_bogota().strftime('%Y%m%d_%H%M')
+    sede_tag = f'_{sede_activa.codigo}' if sede_activa and sede_activa.codigo else ''
+    return send_file(
+        output,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        as_attachment=True,
+        download_name=f'inventario_accesorios{sede_tag}_{fecha_str}.xlsx',
+    )
+
 
 @inventory_bp.route('/nuevo', methods=['GET', 'POST'])
 @login_required

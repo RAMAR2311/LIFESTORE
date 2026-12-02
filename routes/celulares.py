@@ -42,20 +42,17 @@ def _resolve_celular_branch_id(form_branch_id=None):
 def obtener_hora_bogota():
     return datetime.now(pytz.timezone('America/Bogota')).replace(tzinfo=None)
 
-@celulares_bp.route('/inventario')
-@login_required
-def inventario():
+def _build_celulares_inventario_query():
+    """Construye la consulta filtrada de inventario de celulares compartida entre vista y exportación Excel."""
+    from sqlalchemy.orm import selectinload, joinedload
+    from models import TechnicalService, DeviceExchange
+
     q = request.args.get('q', '').strip().replace("'", "-").replace("’", "-").replace("´", "-").replace("`", "-")
-    # Permitir filtrar por múltiples referencias
     referencias_seleccionadas = request.args.getlist('referencias')
-    # Soporte por si viene una sola referencia como 'referencia' o separada por comas
     if not referencias_seleccionadas and request.args.get('referencia'):
         referencias_seleccionadas = [r.strip() for r in request.args.get('referencia').split(',') if r.strip()]
     estado = request.args.get('estado', 'activos').strip()
-    page = request.args.get('page', 1, type=int)
-    per_page = 50
 
-    # Resolver sucursal activa (soporta parámetro directo ?branch_id=... o selector global de sesión)
     active_b_id = None
     if current_user.rol in ['admin', 'coordinador']:
         branch_param = request.args.get('branch_id', '').strip()
@@ -67,6 +64,81 @@ def inventario():
             active_b_id = session.get('active_branch_id')
     elif current_user.rol in ['vendedor', 'bodega', 'vendedor_bodega']:
         active_b_id = current_user.branch_id
+
+    base_query = Product.query.options(
+        selectinload(Product.detalles_venta).joinedload(SaleDetail.venta),
+        selectinload(Product.maneos),
+        selectinload(Product.servicios_tecnicos).joinedload(TechnicalService.technician),
+        selectinload(Product.cambios_salida).joinedload(DeviceExchange.partner),
+        selectinload(Product.branch_stocks).joinedload(BranchStock.branch)
+    ).filter_by(tipo_inventario='celulares')
+
+    if current_user.rol == 'vendedor':
+        if not active_b_id:
+            default_b = Branch.query.filter_by(tipo='tienda', activa=True).first()
+            active_b_id = default_b.id if default_b else 1
+
+        base_query = base_query.join(
+            BranchStock,
+            (BranchStock.product_id == Product.id) & (BranchStock.branch_id == active_b_id)
+        )
+        if estado == 'activos':
+            base_query = base_query.filter(BranchStock.cantidad > 0)
+    elif current_user.rol in ['admin', 'coordinador'] and active_b_id is not None:
+        base_query = base_query.join(
+            BranchStock,
+            (BranchStock.product_id == Product.id) & (BranchStock.branch_id == active_b_id)
+        )
+        if estado == 'activos':
+            base_query = base_query.filter(BranchStock.cantidad > 0)
+
+    if estado == 'activos':
+        base_query = base_query.filter(Product.cantidad_stock > 0)
+    elif estado == 'maneo':
+        base_query = base_query.filter(Product.maneos.any(Maneo.estado == 'PENDIENTE'))
+    elif estado == 'soporte':
+        base_query = base_query.filter(Product.servicios_tecnicos.any(TechnicalService.estado.in_(['EN_REVISION', 'EN_REPARACION'])))
+    elif estado == 'cambio':
+        base_query = base_query.filter(Product.cambios_salida.any(DeviceExchange.estado == 'PENDIENTE'))
+    elif estado == 'vendidos':
+        base_query = base_query.filter(
+            Product.cantidad_stock == 0,
+            ~Product.maneos.any(Maneo.estado == 'PENDIENTE'),
+            ~Product.servicios_tecnicos.any(TechnicalService.estado.in_(['EN_REVISION', 'EN_REPARACION'])),
+            ~Product.cambios_salida.any(DeviceExchange.estado == 'PENDIENTE')
+        )
+
+    if referencias_seleccionadas:
+        base_query = base_query.filter(Product.modelo_celular.in_(referencias_seleccionadas))
+
+    if q:
+        for token in q.replace('-', ' ').split():
+            t = token.strip()
+            if t:
+                base_query = base_query.filter(
+                    or_(
+                        Product.marca.ilike(f'%{t}%'),
+                        Product.modelo_celular.ilike(f'%{t}%'),
+                        Product.memoria.ilike(f'%{t}%'),
+                        Product.color.ilike(f'%{t}%'),
+                        Product.imei.ilike(f'%{t}%'),
+                        Product.imei2.ilike(f'%{t}%'),
+                        Product.proveedor.ilike(f'%{t}%'),
+                        Product.inventario.ilike(f'%{t}%'),
+                    )
+                )
+
+    return base_query, active_b_id, estado, q, referencias_seleccionadas
+
+
+@celulares_bp.route('/inventario')
+@login_required
+def inventario():
+    from models import TechnicalService, DeviceExchange, ExchangePartner
+
+    page = request.args.get('page', 1, type=int)
+    per_page = 50
+    base_query, active_b_id, estado, q, referencias_seleccionadas = _build_celulares_inventario_query()
 
     # Calcular KPIs directamente en SQL respetando la sucursal filtrada (evita cargar miles de filas en Python)
     if active_b_id is not None:
@@ -102,7 +174,6 @@ def inventario():
     referencias_disponibles = [r[0] for r in referencias_query if r[0]]
 
     # Celulares actualmente prestados a locales vecinos (Maneo pendiente), soporte y cambio
-    from models import TechnicalService, DeviceExchange, ExchangePartner
     maneo_q = Product.query.filter(Product.tipo_inventario == 'celulares', Product.maneos.any(Maneo.estado == 'PENDIENTE'))
     soporte_q = Product.query.filter(Product.tipo_inventario == 'celulares', Product.servicios_tecnicos.any(TechnicalService.estado.in_(['EN_REVISION', 'EN_REPARACION'])))
     cambio_q = Product.query.filter(Product.tipo_inventario == 'celulares', Product.cambios_salida.any(DeviceExchange.estado == 'PENDIENTE'))
@@ -115,75 +186,6 @@ def inventario():
     celulares_en_maneo = maneo_q.count()
     celulares_en_soporte = soporte_q.count()
     celulares_en_cambio = cambio_q.count()
-
-    from sqlalchemy.orm import selectinload, joinedload
-
-    # Base query for table with eager loading of ventas and maneos
-    base_query = Product.query.options(
-        selectinload(Product.detalles_venta).joinedload(SaleDetail.venta),
-        selectinload(Product.maneos),
-        selectinload(Product.servicios_tecnicos).joinedload(TechnicalService.technician),
-        selectinload(Product.cambios_salida).joinedload(DeviceExchange.partner),
-        selectinload(Product.branch_stocks).joinedload(BranchStock.branch)
-    ).filter_by(tipo_inventario='celulares')
-
-    # Rol vendedor: aislamiento estricto por sucursal
-    if current_user.rol == 'vendedor':
-        if not active_b_id:
-            default_b = Branch.query.filter_by(tipo='tienda', activa=True).first()
-            active_b_id = default_b.id if default_b else 1
-        
-        base_query = base_query.join(
-            BranchStock,
-            (BranchStock.product_id == Product.id) & (BranchStock.branch_id == active_b_id)
-        )
-        if estado == 'activos':
-            base_query = base_query.filter(BranchStock.cantidad > 0)
-    elif current_user.rol in ['admin', 'coordinador'] and active_b_id is not None:
-        # Si el admin o coordinador filtró una sucursal específica
-        base_query = base_query.join(
-            BranchStock,
-            (BranchStock.product_id == Product.id) & (BranchStock.branch_id == active_b_id)
-        )
-        if estado == 'activos':
-            base_query = base_query.filter(BranchStock.cantidad > 0)
-
-    if estado == 'activos':
-        base_query = base_query.filter(Product.cantidad_stock > 0)
-    elif estado == 'maneo':
-        base_query = base_query.filter(Product.maneos.any(Maneo.estado == 'PENDIENTE'))
-    elif estado == 'soporte':
-        base_query = base_query.filter(Product.servicios_tecnicos.any(TechnicalService.estado.in_(['EN_REVISION', 'EN_REPARACION'])))
-    elif estado == 'cambio':
-        base_query = base_query.filter(Product.cambios_salida.any(DeviceExchange.estado == 'PENDIENTE'))
-    elif estado == 'vendidos':
-        # Vendidos reales: sin stock y que no estén en préstamo de maneo, soporte ni cambio
-        base_query = base_query.filter(
-            Product.cantidad_stock == 0,
-            ~Product.maneos.any(Maneo.estado == 'PENDIENTE'),
-            ~Product.servicios_tecnicos.any(TechnicalService.estado.in_(['EN_REVISION', 'EN_REPARACION'])),
-            ~Product.cambios_salida.any(DeviceExchange.estado == 'PENDIENTE')
-        )
-
-    if referencias_seleccionadas:
-        base_query = base_query.filter(Product.modelo_celular.in_(referencias_seleccionadas))
-
-    if q:
-        for token in q.replace('-', ' ').split():
-            t = token.strip()
-            if t:
-                base_query = base_query.filter(
-                    or_(
-                        Product.marca.ilike(f'%{t}%'),
-                        Product.modelo_celular.ilike(f'%{t}%'),
-                        Product.memoria.ilike(f'%{t}%'),
-                        Product.color.ilike(f'%{t}%'),
-                        Product.imei.ilike(f'%{t}%'),
-                        Product.imei2.ilike(f'%{t}%'),
-                        Product.proveedor.ilike(f'%{t}%'),
-                        Product.inventario.ilike(f'%{t}%'),
-                    )
-                )
 
     paginacion = base_query.order_by(Product.fecha_creacion.desc()).paginate(
         page=page, per_page=per_page, error_out=False
@@ -231,6 +233,104 @@ def inventario():
                            celular_ubicaciones=celular_ubicaciones,
                            sucursales_activas=sucursales_activas,
                            active_b_id=active_b_id)
+
+
+@celulares_bp.route('/exportar-excel', methods=['GET'])
+@login_required
+def exportar_excel():
+    """Exporta a Excel (.xlsx) el inventario de celulares actual respetando sede, pestaña y filtros activos."""
+    from services.excel_service import build_excel_workbook_bytes
+
+    base_query, active_b_id, estado, _q, _refs = _build_celulares_inventario_query()
+    celulares = base_query.order_by(Product.fecha_creacion.desc()).all()
+
+    mostrar_costo = (current_user.rol != 'coordinador')
+    headers = [
+        'Marca', 'Referencia / Modelo', 'Capacidad', 'Batería', 'Color',
+        'IMEI 1', 'IMEI 2', 'Sede Actual', 'Stock', 'Proveedor', 'Inventario',
+        'Estado', 'Fecha Ingreso', 'Detalle Estado / Fecha Venta'
+    ]
+    if mostrar_costo:
+        headers.append('Precio Costo')
+    headers.extend(['Precio Mínimo', 'Precio Sugerido'])
+
+    rows = []
+    for c in celulares:
+        sede_nombre = '-'
+        stock_fila = 0
+        if active_b_id is not None:
+            for bs in c.branch_stocks:
+                if bs.branch_id == active_b_id:
+                    stock_fila = int(bs.cantidad or 0)
+                    if bs.branch and stock_fila > 0:
+                        sede_nombre = bs.branch.nombre
+                    break
+        else:
+            stock_fila = int(c.cantidad_stock or 0)
+            for bs in c.branch_stocks:
+                if (bs.cantidad or 0) > 0 and bs.branch:
+                    sede_nombre = bs.branch.nombre
+                    break
+
+        detalle_estado = ''
+        if c.cambio_activo:
+            estado_txt = 'En Cambio'
+            partner_nom = c.cambio_activo.partner.nombre if c.cambio_activo.partner else 'Tercero'
+            detalle_estado = f'Con {partner_nom}'
+        elif c.soporte_activo:
+            estado_txt = 'En Soporte'
+            tec_nom = c.soporte_activo.technician.nombre if getattr(c.soporte_activo, 'technician', None) else ''
+            detalle_estado = f'Técnico: {tec_nom}' if tec_nom else 'En taller'
+        elif c.maneo_activo:
+            estado_txt = 'En Maneo'
+            detalle_estado = f'Prestado a {c.maneo_activo.local_vecino}'
+        elif (c.cantidad_stock or 0) > 0:
+            estado_txt = 'Activo'
+        else:
+            estado_txt = 'Vendido'
+            if c.detalles_venta and c.detalles_venta[0].venta and c.detalles_venta[0].venta.fecha_venta:
+                detalle_estado = c.detalles_venta[0].venta.fecha_venta.strftime('%d/%m/%Y')
+
+        row_vals = [
+            c.marca or '',
+            c.modelo_celular or c.nombre or '',
+            c.memoria or '',
+            c.bateria or '',
+            c.color or '',
+            str(c.imei or ''),
+            str(c.imei2 or ''),
+            sede_nombre,
+            stock_fila,
+            c.proveedor or '',
+            c.inventario or '',
+            estado_txt,
+            c.fecha_creacion.strftime('%d/%m/%Y') if c.fecha_creacion else '',
+            detalle_estado,
+        ]
+        if mostrar_costo:
+            row_vals.append(float(c.precio_costo or 0))
+        row_vals.extend([
+            float(c.precio_minimo or 0),
+            float(c.precio_sugerido or 0),
+        ])
+        rows.append(row_vals)
+
+    # Columnas 1-indexed: IMEI 1 (6), IMEI 2 (7); monedas al final (2 o 3 columnas)
+    currency_cols = (15, 16, 17) if mostrar_costo else (15, 16)
+    output = build_excel_workbook_bytes(
+        sheet_title='Inventario Celulares',
+        headers=headers,
+        rows=rows,
+        text_cols=(6, 7),
+        currency_cols=currency_cols,
+    )
+    fecha_str = obtener_hora_bogota().strftime('%Y%m%d_%H%M')
+    return send_file(
+        output,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        as_attachment=True,
+        download_name=f'inventario_celulares_{estado}_{fecha_str}.xlsx',
+    )
 
 
 @celulares_bp.route('/imagenes-referencia', methods=['POST'])

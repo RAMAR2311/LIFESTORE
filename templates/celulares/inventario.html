@@ -21,6 +21,12 @@
             <i class="fa-solid fa-images me-1 text-info"></i> Imágenes por Referencia
         </button>
         {% endif %}
+        <a href="{{ url_for('celulares_bp.exportar_excel', q=q, referencias=referencias_seleccionadas, estado=estado, branch_id=(active_b_id or 'all')) }}"
+           id="btnExportarExcelCelulares"
+           onclick="descargarExcelCelulares(event)"
+           class="btn btn-outline-success rounded-pill px-4 fw-bold shadow-sm">
+            <i class="fa-solid fa-file-excel me-1"></i> Exportar Excel
+        </a>
         <button type="button" class="btn btn-success rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalImportarExcel">
             <i class="fa-solid fa-file-excel me-1"></i> Importar Excel
         </button>
@@ -627,6 +633,37 @@
     const URL_PRESTAR_TPL = "{{ url_for('celulares_bp.prestar_celular', id=999999999) }}";
     const URL_CAMBIO_TPL = "{{ url_for('exchanges_bp.registrar_salida_cambio', product_id=999999999) }}";
     const URL_SOPORTE_TPL = "{{ url_for('support_bp.enviar_desde_inventario', product_id=999999999) }}";
+    const URL_EXPORT_EXCEL_CELULARES = "{{ url_for('celulares_bp.exportar_excel') }}";
+
+    function descargarExcelCelulares(e) {
+        if (e) e.preventDefault();
+        const params = new URLSearchParams(window.location.search);
+        params.delete('page');
+
+        if (searchInput) {
+            const qVal = searchInput.value.trim();
+            if (qVal) params.set('q', qVal);
+            else params.delete('q');
+        }
+
+        const estadoInp = document.getElementById('estadoInput');
+        if (estadoInp && estadoInp.value) {
+            params.set('estado', estadoInp.value);
+        }
+
+        const branchSel = searchForm ? searchForm.querySelector('select[name="branch_id"]') : null;
+        if (branchSel && branchSel.value) {
+            params.set('branch_id', branchSel.value);
+        }
+
+        const refChecks = document.querySelectorAll('.ref-checkbox:checked');
+        params.delete('referencias');
+        refChecks.forEach(chk => {
+            if (chk.value) params.append('referencias', chk.value);
+        });
+
+        window.location.href = `${URL_EXPORT_EXCEL_CELULARES}${params.toString() ? '?' + params.toString() : ''}`;
+    }
 
     function abrirModalPrestarCompartido(btn) {
         const id = btn.dataset.id;

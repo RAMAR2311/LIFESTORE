@@ -10,6 +10,12 @@
         <a href="{{ url_for('transfers_bp.nuevo') }}" class="btn btn-dark rounded-pill px-4 fw-bold shadow-sm">
             <i class="fa-solid fa-truck-moving me-1"></i> Trasladar Mercancía
         </a>
+        <a href="{{ url_for('inventory_bp.exportar_excel', q=q, branch_id=(active_b_id or 'all')) }}"
+           id="btnExportarExcelAccesorios"
+           onclick="descargarExcelAccesorios(event)"
+           class="btn btn-success rounded-pill px-4 fw-bold shadow-sm">
+            <i class="fa-solid fa-file-excel me-1"></i> Exportar Excel
+        </a>
         <button type="button" class="btn btn-outline-success rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#importarModal">
             <i class="fa-solid fa-file-excel me-1"></i> Importar Masivo
         </button>
@@ -451,6 +457,28 @@
 </form>
 
 <script>
+const URL_EXPORT_EXCEL_ACCESORIOS = "{{ url_for('inventory_bp.exportar_excel') }}";
+
+function descargarExcelAccesorios(e) {
+    if (e) e.preventDefault();
+    const params = new URLSearchParams(window.location.search);
+    params.delete('page');
+
+    const searchInp = document.getElementById('inventarioSearch');
+    if (searchInp) {
+        const qVal = searchInp.value.trim();
+        if (qVal) params.set('q', qVal);
+        else params.delete('q');
+    }
+
+    const branchSel = document.querySelector('select[name="branch_id"]');
+    if (branchSel && branchSel.value) {
+        params.set('branch_id', branchSel.value);
+    }
+
+    window.location.href = `${URL_EXPORT_EXCEL_ACCESORIOS}${params.toString() ? '?' + params.toString() : ''}`;
+}
+
 function confirmarEliminarAccesorio(prodId) {
     if (confirm('ATENCIÓN: ¿Está seguro de que desea ELIMINAR PERMANENTEMENTE este producto del sistema? Esto no se puede deshacer.')) {
         const f = document.getElementById('formEliminarAccesorioCompartido');
