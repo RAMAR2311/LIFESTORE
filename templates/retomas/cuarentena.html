@@ -22,14 +22,13 @@
         <span class="input-group-text bg-white border-end-0"><i
                 class="fa-solid fa-magnifying-glass text-muted"></i></span>
         <input type="text" id="searchInput" name="q" class="form-control border-start-0 ps-0 buscador-predictivo"
-            placeholder="Buscar por IMEI, Marca, Modelo..." value="{{ q }}">
-        {% if q %}
-        <a href="{{ url_for('retomas_bp.cuarentena') }}" class="btn btn-outline-secondary" title="Limpiar búsqueda"><i
-                class="fa-solid fa-xmark"></i></a>
-        {% endif %}
+            placeholder="Buscar por IMEI, Marca, Modelo..." value="{{ q }}" autocomplete="off">
+        <button type="button" id="clearRetomasBtn" class="btn btn-outline-secondary {% if not q %}d-none{% endif %}" title="Limpiar búsqueda"><i
+                class="fa-solid fa-xmark"></i></button>
     </div>
 </form>
 
+<div id="retomasDynamicContainer">
 <div class="card card-custom p-0 shadow-sm border-0 w-100 mb-4">
     <!-- Barra Flotante de Acciones en Lote para Retomas -->
     <div id="barraAccionesLoteRetomas"
@@ -256,7 +255,7 @@
 <!-- Modales de cada retoma fuera de la tabla para compatibilidad total en PWA / móvil -->
 {% for r in retomas %}
 <!-- Modal Editar Retoma -->
-<div class="modal fade text-start text-wrap" id="modalEditarRetoma{{ r.id }}" tabindex="-1" aria-hidden="true"
+<div class="modal fade text-start text-wrap retoma-row-modal" id="modalEditarRetoma{{ r.id }}" tabindex="-1" aria-hidden="true"
     style="white-space: normal;">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg d-flex flex-column" style="max-height: 90vh; overflow: hidden;">
@@ -332,7 +331,7 @@
 
 {% if r.estado != 'aprobado' %}
 <!-- Modal Aprobar/Pasar al Inventario -->
-<div class="modal fade text-start text-wrap" id="modalAprobar{{ r.id }}" tabindex="-1" aria-hidden="true"
+<div class="modal fade text-start text-wrap retoma-row-modal" id="modalAprobar{{ r.id }}" tabindex="-1" aria-hidden="true"
     style="white-space: normal;">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg d-flex flex-column" style="max-height: 90vh; overflow: hidden;">
@@ -453,7 +452,7 @@
 
 <!-- Modal Observación (visible para todos los estados) -->
 {% if r.observaciones %}
-<div class="modal fade text-start text-wrap" id="modalObs{{ r.id }}" tabindex="-1" aria-hidden="true"
+<div class="modal fade text-start text-wrap retoma-row-modal" id="modalObs{{ r.id }}" tabindex="-1" aria-hidden="true"
     style="white-space: normal;">
     <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content border-0 shadow-lg">
@@ -481,37 +480,161 @@
 <nav aria-label="Paginación de retomas" class="mt-4">
     <ul class="pagination justify-content-center flex-wrap gap-1 mb-0">
         <li class="page-item {% if not paginacion.has_prev %}disabled{% endif %}">
-            <a class="page-link rounded-pill px-3 shadow-sm"
+            <a class="page-link rounded-pill px-3 shadow-sm js-retoma-page-link"
                 href="{% if paginacion.has_prev %}{{ url_for('retomas_bp.cuarentena', page=paginacion.prev_num, q=q) }}{% else %}#{% endif %}"
+                data-page="{{ paginacion.prev_num if paginacion.has_prev else '' }}"
                 aria-label="Anterior"><i class="fa-solid fa-chevron-left"></i></a>
         </li>
         {% for p_num in paginacion.iter_pages(left_edge=1, left_current=2, right_current=2, right_edge=1) %}
         {% if p_num %}
         <li class="page-item {% if p_num == paginacion.page %}active{% endif %}">
-            <a class="page-link rounded-pill px-3 shadow-sm"
-                href="{{ url_for('retomas_bp.cuarentena', page=p_num, q=q) }}">{{ p_num }}</a>
+            <a class="page-link rounded-pill px-3 shadow-sm js-retoma-page-link"
+                href="{{ url_for('retomas_bp.cuarentena', page=p_num, q=q) }}"
+                data-page="{{ p_num }}">{{ p_num }}</a>
         </li>
         {% else %}
         <li class="page-item disabled"><span class="page-link rounded-pill px-3">…</span></li>
         {% endif %}
         {% endfor %}
         <li class="page-item {% if not paginacion.has_next %}disabled{% endif %}">
-            <a class="page-link rounded-pill px-3 shadow-sm"
+            <a class="page-link rounded-pill px-3 shadow-sm js-retoma-page-link"
                 href="{% if paginacion.has_next %}{{ url_for('retomas_bp.cuarentena', page=paginacion.next_num, q=q) }}{% else %}#{% endif %}"
+                data-page="{{ paginacion.next_num if paginacion.has_next else '' }}"
                 aria-label="Siguiente"><i class="fa-solid fa-chevron-right"></i></a>
         </li>
     </ul>
 </nav>
 {% endif %}
+</div>
 
 <script>
-    // Search: submit form on typing (debounced)
-    let searchTimer;
-    document.getElementById('searchInput').addEventListener('keyup', function () {
-        clearTimeout(searchTimer);
-        searchTimer = setTimeout(() => {
-            document.getElementById('filtroForm').submit();
-        }, 500);
+    // Búsqueda AJAX en servidor (sin recargar la página y conservando selección)
+    document.addEventListener('DOMContentLoaded', function () {
+        const searchInput = document.getElementById('searchInput');
+        const clearBtn = document.getElementById('clearRetomasBtn');
+        const filtroForm = document.getElementById('filtroForm');
+        const dynamicContainer = document.getElementById('retomasDynamicContainer');
+        let retSearchTimer = null;
+        let retAbort = null;
+
+        function moverModalesFilaABody() {
+            document.querySelectorAll('body > .retoma-row-modal').forEach(m => m.remove());
+            if (dynamicContainer) {
+                dynamicContainer.querySelectorAll('.retoma-row-modal').forEach(modalEl => {
+                    modalEl.querySelectorAll('.format-price').forEach(input => {
+                        if (input.value) {
+                            let value = input.value.replace(/\D/g, '');
+                            if (value) input.value = parseInt(value, 10).toLocaleString('es-CO');
+                        }
+                    });
+                    document.body.appendChild(modalEl);
+                });
+            }
+        }
+
+        async function cargarRetomasServidor(query, pageNum = 1) {
+            if (!dynamicContainer) return;
+            if (retAbort) retAbort.abort();
+            retAbort = new AbortController();
+
+            const params = new URLSearchParams();
+            if (query && query.trim().length > 0) params.set('q', query.trim());
+            if (pageNum && pageNum > 1) params.set('page', String(pageNum));
+
+            const url = `{{ url_for('retomas_bp.cuarentena') }}${params.toString() ? '?' + params.toString() : ''}`;
+            dynamicContainer.style.opacity = '0.6';
+
+            try {
+                const resp = await fetch(url, {
+                    signal: retAbort.signal,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                if (!resp.ok) throw new Error('Error de red');
+                const html = await resp.text();
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const newDynamic = doc.getElementById('retomasDynamicContainer');
+                if (newDynamic) {
+                    dynamicContainer.innerHTML = newDynamic.innerHTML;
+                    moverModalesFilaABody();
+                    if (typeof restaurarChecksRetomasVisibles === 'function') {
+                        restaurarChecksRetomasVisibles();
+                    }
+                }
+                if (clearBtn) {
+                    if (query && query.trim().length > 0) clearBtn.classList.remove('d-none');
+                    else clearBtn.classList.add('d-none');
+                }
+                try { window.history.replaceState({}, '', url); } catch (e) {}
+            } catch (err) {
+                if (err.name !== 'AbortError') {
+                    window.location.href = url;
+                }
+            } finally {
+                dynamicContainer.style.opacity = '1';
+            }
+        }
+
+        if (filtroForm) {
+            filtroForm.addEventListener('submit', function (e) {
+                e.preventDefault();
+                if (retSearchTimer) clearTimeout(retSearchTimer);
+                cargarRetomasServidor(searchInput ? searchInput.value : '', 1);
+            });
+        }
+
+        if (searchInput) {
+            searchInput.addEventListener('input', function () {
+                if (retSearchTimer) clearTimeout(retSearchTimer);
+                const val = searchInput.value;
+                retSearchTimer = setTimeout(() => {
+                    cargarRetomasServidor(val, 1);
+                }, 300);
+            });
+        }
+
+        if (clearBtn && searchInput) {
+            clearBtn.addEventListener('click', function () {
+                if (retSearchTimer) clearTimeout(retSearchTimer);
+                searchInput.value = '';
+                cargarRetomasServidor('', 1);
+                searchInput.focus();
+            });
+        }
+
+        if (dynamicContainer) {
+            dynamicContainer.addEventListener('click', function (e) {
+                const link = e.target.closest('.js-retoma-page-link');
+                if (!link) return;
+                const li = link.closest('.page-item');
+                if (li && li.classList.contains('disabled')) {
+                    e.preventDefault();
+                    return;
+                }
+                const targetPage = parseInt(link.dataset.page, 10);
+                if (!isNaN(targetPage) && targetPage >= 1) {
+                    e.preventDefault();
+                    cargarRetomasServidor(searchInput ? searchInput.value : '', targetPage);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+            });
+        }
+
+        const formElimLote = document.getElementById('formEliminarRetomasLote');
+        if (formElimLote) {
+            formElimLote.addEventListener('submit', function () {
+                try { sessionStorage.removeItem(RETOMAS_SELECT_STORAGE_KEY); } catch (e) {}
+            });
+        }
+        const formSopLote = document.querySelector('#modalSoporteLoteRetomas form');
+        if (formSopLote) {
+            formSopLote.addEventListener('submit', function () {
+                try { sessionStorage.removeItem(RETOMAS_SELECT_STORAGE_KEY); } catch (e) {}
+            });
+        }
+
+        if (typeof restaurarChecksRetomasVisibles === 'function') {
+            restaurarChecksRetomasVisibles();
+        }
     });
 
     // Price formatter
@@ -637,6 +760,66 @@
         }
     }
 
+    const RETOMAS_SELECT_STORAGE_KEY = 'lifestore_retomas_seleccion_lote';
+    const selectedRetomasMap = new Map();
+
+    (function cargarSeleccionRetomasPersistente() {
+        try {
+            const raw = sessionStorage.getItem(RETOMAS_SELECT_STORAGE_KEY);
+            if (raw) {
+                const arr = JSON.parse(raw);
+                if (Array.isArray(arr)) {
+                    arr.forEach(item => {
+                        if (item && item.id) selectedRetomasMap.set(String(item.id), item);
+                    });
+                }
+            }
+        } catch (e) {}
+    })();
+
+    function guardarSeleccionRetomasPersistente() {
+        try {
+            sessionStorage.setItem(RETOMAS_SELECT_STORAGE_KEY, JSON.stringify(Array.from(selectedRetomasMap.values())));
+        } catch (e) {}
+    }
+
+    function refrescarBarraSeleccionRetomas() {
+        const checks = document.querySelectorAll('.check-retoma');
+        const checksMarcados = document.querySelectorAll('.check-retoma:checked');
+        const master = document.getElementById('checkAllRetomas');
+        const barra = document.getElementById('barraAccionesLoteRetomas');
+        const cantBadge = document.getElementById('cantSeleccionadosRetomas');
+        const totalSeleccionados = selectedRetomasMap.size;
+
+        if (cantBadge) cantBadge.textContent = totalSeleccionados;
+
+        if (master) {
+            if (checks.length > 0) {
+                master.checked = (checksMarcados.length === checks.length);
+                master.indeterminate = (checksMarcados.length > 0 && checksMarcados.length < checks.length);
+            } else {
+                master.checked = false;
+                master.indeterminate = false;
+            }
+        }
+
+        if (barra) {
+            if (totalSeleccionados > 0) {
+                barra.classList.remove('d-none');
+            } else {
+                barra.classList.add('d-none');
+            }
+        }
+    }
+
+    function restaurarChecksRetomasVisibles() {
+        const checks = document.querySelectorAll('.check-retoma');
+        checks.forEach(chk => {
+            chk.checked = selectedRetomasMap.has(String(chk.value));
+        });
+        refrescarBarraSeleccionRetomas();
+    }
+
     function toggleSelectAllRetomas(master) {
         const checks = document.querySelectorAll('.check-retoma');
         checks.forEach(chk => {
@@ -646,50 +829,33 @@
     }
 
     function actualizarSeleccionadosRetomas() {
-        const checks = document.querySelectorAll('.check-retoma:checked');
-        const totalChecks = document.querySelectorAll('.check-retoma');
-        const master = document.getElementById('checkAllRetomas');
-        const barra = document.getElementById('barraAccionesLoteRetomas');
-        const cantBadge = document.getElementById('cantSeleccionadosRetomas');
-
-        if (cantBadge) cantBadge.textContent = checks.length;
-
-        if (master && totalChecks.length > 0) {
-            master.checked = (checks.length === totalChecks.length);
-            master.indeterminate = (checks.length > 0 && checks.length < totalChecks.length);
-        }
-
-        if (barra) {
-            if (checks.length > 0) {
-                barra.classList.remove('d-none');
+        const checks = document.querySelectorAll('.check-retoma');
+        checks.forEach(chk => {
+            const key = String(chk.value);
+            if (chk.checked) {
+                selectedRetomasMap.set(key, {
+                    id: chk.value,
+                    nombre: chk.dataset.nombre || '',
+                    imei: chk.dataset.imei || ''
+                });
             } else {
-                barra.classList.add('d-none');
+                selectedRetomasMap.delete(key);
             }
-        }
+        });
+        guardarSeleccionRetomasPersistente();
+        refrescarBarraSeleccionRetomas();
     }
 
     function deseleccionarTodosRetomas() {
+        selectedRetomasMap.clear();
+        try { sessionStorage.removeItem(RETOMAS_SELECT_STORAGE_KEY); } catch (e) {}
         const checks = document.querySelectorAll('.check-retoma');
         checks.forEach(chk => { chk.checked = false; });
-        const master = document.getElementById('checkAllRetomas');
-        if (master) {
-            master.checked = false;
-            master.indeterminate = false;
-        }
-        actualizarSeleccionadosRetomas();
+        refrescarBarraSeleccionRetomas();
     }
 
     function getSelectedRetomas() {
-        const checks = document.querySelectorAll('.check-retoma:checked');
-        const selected = [];
-        checks.forEach(chk => {
-            selected.push({
-                id: chk.value,
-                nombre: chk.dataset.nombre || '',
-                imei: chk.dataset.imei || ''
-            });
-        });
-        return selected;
+        return Array.from(selectedRetomasMap.values());
     }
 
     function abrirModalEliminarLoteRetomas() {
@@ -744,7 +910,7 @@
     }
 
     function enviarRetomaIndividualASoporte(id) {
-        document.querySelectorAll('.check-retoma').forEach(cb => cb.checked = false);
+        deseleccionarTodosRetomas();
         const targetCb = document.querySelector(`.check-retoma[value="${id}"]`);
         if (targetCb) {
             targetCb.checked = true;
@@ -1154,6 +1320,14 @@
     </div>
 </div>
 
+<div id="asesoresRetomaData" class="d-none" data-asesores='[
+    {% if asesores_disponibles %}
+        {% for asr in asesores_disponibles %}
+        {"id": {{ asr.id }}, "nombre": {{ asr.nombre | tojson }}, "codigo": {{ (asr.codigo or ('ASE-%03d' % asr.id)) | tojson }}}{% if not loop.last %},{% endif %}
+        {% endfor %}
+    {% endif %}
+]'></div>
+
 <script>
     function agregarFilaRetoma() {
         const contenedor = document.getElementById('contenedorEquiposRetoma');
@@ -1268,17 +1442,9 @@
         if (totalEl) totalEl.textContent = total.toLocaleString('es-CO');
     }
 
-    const ASESORES_RETOMA_LISTA = [
-        {% if asesores_disponibles %}
-    {% for asr in asesores_disponibles %}
-    {
-        id: { { asr.id } },
-        nombre: { { asr.nombre | tojson } },
-        codigo: { { (asr.codigo or 'ASE-%03d' % asr.id)| tojson } }
-    } {% if not loop.last %}, {% endif %}
-    {% endfor %}
-    {% endif %}
-];
+    const ASESORES_RETOMA_LISTA = JSON.parse(
+        (document.getElementById('asesoresRetomaData') && document.getElementById('asesoresRetomaData').dataset.asesores) || '[]'
+    );
 
     function buscarAsesorPorCodigo(rawVal) {
         const val = (rawVal || '').trim().toUpperCase();

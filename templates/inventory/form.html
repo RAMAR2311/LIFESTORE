@@ -58,8 +58,8 @@
                                             <input type="text" name="v_nombre[]" class="form-control form-control-sm" value="{{ v.nombre_variante }}" required>
                                         </div>
                                         <div class="col-md-2">
-                                            <label class="form-label small fw-bold">Stock</label>
-                                            <input type="number" name="v_stock[]" class="form-control form-control-sm" value="{{ v.cantidad_stock }}" required>
+                                            <label class="form-label small fw-bold">Stock Total</label>
+                                            <input type="number" name="v_stock[]" class="form-control form-control-sm fw-bold var-total-stock-input" value="{{ v.cantidad_stock }}" {% if sucursales %}readonly{% endif %} required>
                                         </div>
                                         <div class="col-md-2">
                                             <label class="form-label small fw-bold">Costo</label>
@@ -77,6 +77,18 @@
                                             <button type="button" class="btn btn-sm btn-link text-danger remove-variant" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
                                         </div>
                                     </div>
+                                    {% if sucursales %}
+                                    <div class="mt-2 pt-2 border-top d-flex flex-wrap align-items-center gap-2">
+                                        <span class="small fw-bold text-muted me-1"><i class="fa-solid fa-store text-primary me-1"></i>Stock por Sede:</span>
+                                        {% for b in sucursales %}
+                                        {% set cant_vb = stock_var_sedes.get((v.id, b.id), 0) if stock_var_sedes is defined else 0 %}
+                                        <div class="input-group input-group-sm" style="width: 145px;">
+                                            <span class="input-group-text bg-light fw-bold" title="{{ b.nombre }}">{{ b.codigo }}</span>
+                                            <input type="number" name="v_branch_stock_{{ b.id }}[]" class="form-control fw-bold text-center var-branch-stock-input" value="{{ cant_vb }}" min="0" required>
+                                        </div>
+                                        {% endfor %}
+                                    </div>
+                                    {% endif %}
                                 </div>
                                 {% endfor %}
                             {% endif %}
@@ -84,10 +96,31 @@
                     </div>
 
                     <div id="baseInfoSection" class="row g-4 {% if producto and producto.variantes %}d-none{% endif %}">
+                        {% if producto and sucursales %}
+                        <div class="col-12 mt-4">
+                            <label class="form-label fw-bold text-brand-black mb-2">
+                                <i class="fa-solid fa-store text-primary me-1"></i> Existencias por Sucursal / Bodega
+                            </label>
+                            <div class="row g-2 p-3 rounded-3 bg-light border">
+                                {% for b in sucursales %}
+                                {% set cant_b = stock_base_sedes.get(b.id, 0) if stock_base_sedes is defined else 0 %}
+                                <div class="col-6 col-md-4 col-lg-3">
+                                    <label class="form-label small fw-bold text-muted mb-1">{{ b.nombre }} <span class="badge bg-secondary">{{ b.codigo }}</span></label>
+                                    <input type="number" name="branch_stock_{{ b.id }}" class="form-control fw-bold base-branch-stock-input" value="{{ cant_b }}" min="0" required>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        <div class="col-md-3 mt-3">
+                            <label class="form-label fw-bold text-brand-black text-truncate">Total Existencias</label>
+                            <input type="number" id="baseTotalStockInput" class="form-control bg-light border-0 fw-bold text-primary" name="cantidad_stock" value="{{ producto.cantidad_stock }}" readonly>
+                        </div>
+                        {% else %}
                         <div class="col-md-3 mt-4">
                             <label class="form-label fw-bold text-brand-black text-truncate">Existencias (Base)</label>
                             <input type="number" class="form-control bg-light border-0" name="cantidad_stock" value="{{ producto.cantidad_stock if producto else '0' }}">
                         </div>
+                        {% endif %}
                         <div class="col-md-3 mt-4">
                             <label class="form-label fw-bold text-brand-black text-truncate">Costo Compra (Base)</label>
                             <div class="input-group">
@@ -147,8 +180,8 @@
                 <input type="text" name="v_nombre[]" class="form-control form-control-sm" placeholder="Ej: Rojo / L" required>
             </div>
             <div class="col-md-2">
-                <label class="form-label small fw-bold">Stock</label>
-                <input type="number" name="v_stock[]" class="form-control form-control-sm" placeholder="0" required>
+                <label class="form-label small fw-bold">Stock Total</label>
+                <input type="number" name="v_stock[]" class="form-control form-control-sm fw-bold var-total-stock-input" placeholder="0" value="0" {% if producto and sucursales %}readonly{% endif %} required>
             </div>
             <div class="col-md-2">
                 <label class="form-label small fw-bold">Costo</label>
@@ -166,6 +199,17 @@
                 <button type="button" class="btn btn-sm btn-link text-danger remove-variant" title="Eliminar"><i class="fa-solid fa-trash"></i></button>
             </div>
         </div>
+        {% if producto and sucursales %}
+        <div class="mt-2 pt-2 border-top d-flex flex-wrap align-items-center gap-2">
+            <span class="small fw-bold text-muted me-1"><i class="fa-solid fa-store text-primary me-1"></i>Stock por Sede:</span>
+            {% for b in sucursales %}
+            <div class="input-group input-group-sm" style="width: 145px;">
+                <span class="input-group-text bg-light fw-bold" title="{{ b.nombre }}">{{ b.codigo }}</span>
+                <input type="number" name="v_branch_stock_{{ b.id }}[]" class="form-control fw-bold text-center var-branch-stock-input" value="0" min="0" required>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
     </div>
 </template>
 
@@ -176,13 +220,41 @@ document.addEventListener('DOMContentLoaded', function() {
     const template = document.getElementById('variantTemplate');
     const baseInfoSection = document.getElementById('baseInfoSection');
 
+    function recalcularTotalesSedes() {
+        const baseTotal = document.getElementById('baseTotalStockInput');
+        if (baseTotal) {
+            const baseInputs = document.querySelectorAll('.base-branch-stock-input');
+            if (baseInputs.length > 0) {
+                let sum = 0;
+                baseInputs.forEach(inp => { sum += Math.max(0, parseInt(inp.value || '0', 10) || 0); });
+                baseTotal.value = sum;
+            }
+        }
+        container.querySelectorAll('.variant-row').forEach(row => {
+            const branchInputs = row.querySelectorAll('.var-branch-stock-input');
+            const totalInput = row.querySelector('.var-total-stock-input');
+            if (branchInputs.length > 0 && totalInput) {
+                let sum = 0;
+                branchInputs.forEach(inp => { sum += Math.max(0, parseInt(inp.value || '0', 10) || 0); });
+                totalInput.value = sum;
+            }
+        });
+    }
+
     function toggleBaseInfo() {
         if (container.children.length > 0) {
             baseInfoSection.classList.add('d-none');
         } else {
             baseInfoSection.classList.remove('d-none');
         }
+        recalcularTotalesSedes();
     }
+
+    document.addEventListener('input', (e) => {
+        if (e.target.classList.contains('var-branch-stock-input') || e.target.classList.contains('base-branch-stock-input')) {
+            recalcularTotalesSedes();
+        }
+    });
 
     addBtn.addEventListener('click', () => {
         const clone = template.content.cloneNode(true);
@@ -196,6 +268,8 @@ document.addEventListener('DOMContentLoaded', function() {
             toggleBaseInfo();
         }
     });
+
+    recalcularTotalesSedes();
 });
 </script>
 {% endblock %}

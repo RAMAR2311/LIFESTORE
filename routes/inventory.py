@@ -310,29 +310,23 @@ def editar_producto(id):
     tipo = 'bodega' if current_user.rol in ['bodega', 'vendedor_bodega'] else 'tienda'
     if current_user.rol != 'admin' and producto.tipo_inventario != tipo:
         abort(403)
-    
+
+    sucursales_activas = Branch.query.filter_by(activa=True).order_by(Branch.tipo.desc(), Branch.nombre.asc()).all()
+
     if request.method == 'POST':
         stock_total_anterior = producto.total_stock
         
         # Actualizar Imagen si se sube una nueva
-        print("DEBUG: Processing POST request for /editar/" + str(id))
         if 'imagen' in request.files:
             file = request.files['imagen']
-            print("DEBUG: 'imagen' found in request.files. filename:", file.filename)
             if file and file.filename != '':
                 filename = secure_filename(file.filename)
-                print("DEBUG: secure_filename is:", filename)
                 try:
                     file.save(os.path.join(current_app.config['UPLOAD_FOLDER'], filename))
-                    print("DEBUG: file saved successfully to:", os.path.join(current_app.config['UPLOAD_FOLDER'], filename))
                     producto.imagen = filename
                 except OSError as e:
-                    print("DEBUG: OSError saving file:", e)
                     flash(f'Error al guardar la imagen (Revisa permisos o la ruta en el VPS): {str(e)}', 'danger')
                     return redirect(url_for('inventory_bp.editar_producto', id=id))
-        else:
-            print("DEBUG: 'imagen' NOT found in request.files")
-                
                 
         # Datos básicos
         producto.sku = request.form.get('sku').strip()
@@ -352,30 +346,58 @@ def editar_producto(id):
 
         ids_en_formulario = [int(vid) for vid in v_ids if vid]
         
-        # 1. Eliminar las que ya no están en el formulario
+        # 1. Eliminar las que ya no están en el formulario (limpiando su BranchStock asociado)
         for v_existente in producto.variantes[:]:
             if v_existente.id not in ids_en_formulario:
+                BranchStock.query.filter_by(product_id=producto.id, variant_id=v_existente.id).delete()
                 db.session.delete(v_existente)
         
-        # 2. Actualizar o crear
+        # 2. Actualizar o crear sincronizando BranchStock por cada sede
         if not v_nombres:
-            # Si no hay variantes, el stock es el base
-            producto.cantidad_stock = int(request.form.get('cantidad_stock') or 0)
+            # Producto plano (sin variantes): limpiar restos de BranchStock con variant_id si existieran
+            has_branch_inputs = any(f'branch_stock_{b.id}' in request.form for b in sucursales_activas)
+            if has_branch_inputs:
+                for b in sucursales_activas:
+                    raw_qty = request.form.get(f'branch_stock_{b.id}', '0')
+                    qty = max(0, int(raw_qty or 0))
+                    bs = get_or_create_branch_stock(b.id, producto.id, None, for_update=True)
+                    anterior_local = bs.cantidad or 0
+                    if anterior_local != qty:
+                        bs.cantidad = qty
+                        db.session.add(StockAdjustment(
+                            product_id=producto.id,
+                            admin_id=current_user.id,
+                            branch_id=b.id,
+                            tipo_movimiento=f'Ajuste Directo en Edición ({b.codigo})',
+                            stock_anterior=anterior_local,
+                            stock_nuevo=qty
+                        ))
+                sync_global_product_stock(producto.id, None)
+            else:
+                producto.cantidad_stock = max(0, int(request.form.get('cantidad_stock') or 0))
         else:
-            # Si hay variantes, el stock base es 0
+            # Producto con variantes: limpiar BranchStock plano (variant_id is None) si existía
+            BranchStock.query.filter(
+                BranchStock.product_id == producto.id,
+                BranchStock.variant_id.is_(None)
+            ).delete(synchronize_session=False)
             producto.cantidad_stock = 0
+
+            v_branch_lists = {b.id: request.form.getlist(f'v_branch_stock_{b.id}[]') for b in sucursales_activas}
+            has_variant_branch_inputs = any(len(lst) > 0 for lst in v_branch_lists.values())
+
             for i in range(len(v_nombres)):
-                nombre_v = v_nombres[i]
-                if not nombre_v: continue
+                nombre_v = v_nombres[i].strip()
+                if not nombre_v:
+                    continue
                 
                 vid = v_ids[i] if i < len(v_ids) else None
-                stock_v = int(v_stocks[i] or 0)
-                costo_v = float(v_costos[i]) if v_costos[i] else producto.precio_costo
-                min_v = float(v_mins[i]) if v_mins[i] else producto.precio_minimo
-                sug_v = float(v_sugs[i]) if v_sugs[i] else producto.precio_sugerido
+                stock_v = max(0, int(v_stocks[i] or 0)) if i < len(v_stocks) else 0
+                costo_v = float(v_costos[i]) if (i < len(v_costos) and v_costos[i]) else producto.precio_costo
+                min_v = float(v_mins[i]) if (i < len(v_mins) and v_mins[i]) else producto.precio_minimo
+                sug_v = float(v_sugs[i]) if (i < len(v_sugs) and v_sugs[i]) else producto.precio_sugerido
 
                 if vid:
-                    # Actualizar existente
                     v_obj = ProductVariant.query.get(int(vid))
                     if v_obj:
                         v_obj.nombre_variante = nombre_v
@@ -384,8 +406,7 @@ def editar_producto(id):
                         v_obj.precio_minimo = min_v
                         v_obj.precio_sugerido = sug_v
                 else:
-                    # Crear nueva
-                    nueva_v = ProductVariant(
+                    v_obj = ProductVariant(
                         product_id=producto.id,
                         nombre_variante=nombre_v,
                         cantidad_stock=stock_v,
@@ -393,35 +414,52 @@ def editar_producto(id):
                         precio_minimo=min_v,
                         precio_sugerido=sug_v
                     )
-                    db.session.add(nueva_v)
+                    db.session.add(v_obj)
+                    db.session.flush()
+
+                if v_obj and has_variant_branch_inputs:
+                    for b in sucursales_activas:
+                        lst = v_branch_lists.get(b.id, [])
+                        qty_b = max(0, int(lst[i] or 0)) if i < len(lst) else 0
+                        bs = get_or_create_branch_stock(b.id, producto.id, v_obj.id, for_update=True)
+                        anterior_local = bs.cantidad or 0
+                        if anterior_local != qty_b:
+                            bs.cantidad = qty_b
+                            db.session.add(StockAdjustment(
+                                product_id=producto.id,
+                                admin_id=current_user.id,
+                                branch_id=b.id,
+                                tipo_movimiento=f'Ajuste Directo en Edición ({v_obj.nombre_variante} · {b.codigo})',
+                                stock_anterior=anterior_local,
+                                stock_nuevo=qty_b
+                            ))
+                    sync_global_product_stock(producto.id, v_obj.id)
 
         try:
-            print("DEBUG: Attempting db.session.commit()")
             db.session.commit()
-            print("DEBUG: db.session.commit() successful")
-            
-            # Registrar ajuste de stock si el TOTAL cambió
-            stock_total_nuevo = producto.total_stock
-            if stock_total_anterior != stock_total_nuevo:
-                ajuste = StockAdjustment(
-                    product_id=producto.id,
-                    admin_id=current_user.id,
-                    tipo_movimiento='Ajuste en Edición Maestro',
-                    stock_anterior=stock_total_anterior,
-                    stock_nuevo=stock_total_nuevo
-                )
-                db.session.add(ajuste)
-                db.session.commit()
-                
-            flash('Producto Maestro actualizado correctamente.', 'success')
+            flash('Producto Maestro y existencias por sede actualizados correctamente.', 'success')
             return redirect(url_for('inventory_bp.index'))
         except Exception as e:
-            print("DEBUG: Exception during commit! Exception:", str(e))
             db.session.rollback()
             flash(f'Error en la base de datos: {str(e)}', 'danger')
 
-    # El objeto producto se pasa a Jinja para auto-poblar (pre-llenar) el formulario en modo edición
-    return render_template('inventory/form.html', producto=producto)
+    # Mapear existencias actuales por sede para pre-llenar el formulario
+    bs_rows = BranchStock.query.filter_by(product_id=producto.id).all()
+    stock_base_sedes = {b.id: 0 for b in sucursales_activas}
+    stock_var_sedes = {}
+    for bs in bs_rows:
+        if bs.variant_id is None:
+            stock_base_sedes[bs.branch_id] = int(bs.cantidad or 0)
+        else:
+            stock_var_sedes[(bs.variant_id, bs.branch_id)] = int(bs.cantidad or 0)
+
+    return render_template(
+        'inventory/form.html',
+        producto=producto,
+        sucursales=sucursales_activas,
+        stock_base_sedes=stock_base_sedes,
+        stock_var_sedes=stock_var_sedes
+    )
 
 @inventory_bp.route('/historial-ajustes')
 @login_required

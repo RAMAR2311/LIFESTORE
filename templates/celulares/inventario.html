@@ -78,29 +78,29 @@
 <!-- Tarjetas KPI -->
 <div class="row g-3 mb-4">
     <div class="col-md-3 col-6">
-        <div class="card border-0 shadow-sm rounded-4 p-3 text-center" style="background: linear-gradient(135deg, #ffffff, #f0f8ff);">
-            <div class="fs-1 fw-bold text-brand-blue">{{ stock_activo }}</div>
-            <div class="text-muted small fw-bold">STOCK ACTIVO (EN TIENDA)</div>
+        <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100 d-flex flex-column justify-content-center" style="background: linear-gradient(135deg, #ffffff, #f0f8ff);">
+            <div class="fw-bold text-brand-blue text-nowrap" style="font-size: clamp(1.35rem, 2vw, 2.15rem);">{{ stock_activo }}</div>
+            <div class="text-muted small fw-bold mt-1">STOCK ACTIVO (EN TIENDA)</div>
         </div>
     </div>
     <div class="col-md-3 col-6">
-        <div class="card border-0 shadow-sm rounded-4 p-3 text-center" style="background: linear-gradient(135deg, #ffffff, #fffdf0); border: 1px solid #ffeeba !important;">
-            <div class="fs-1 fw-bold text-warning">{{ celulares_en_maneo }}</div>
-            <div class="text-muted small fw-bold">EN MANEO (PRESTADOS)</div>
+        <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100 d-flex flex-column justify-content-center" style="background: linear-gradient(135deg, #ffffff, #fffdf0); border: 1px solid #ffeeba !important;">
+            <div class="fw-bold text-warning text-nowrap" style="font-size: clamp(1.35rem, 2vw, 2.15rem);">{{ celulares_en_maneo }}</div>
+            <div class="text-muted small fw-bold mt-1">EN MANEO (PRESTADOS)</div>
         </div>
     </div>
     {% if current_user.rol != 'coordinador' %}
     <div class="col-md-3 col-6">
-        <div class="card border-0 shadow-sm rounded-4 p-3 text-center" style="background: linear-gradient(135deg, #ffffff, #fff5f5);">
-            <div class="fs-1 fw-bold text-danger">${{ costo_total|cop }}</div>
-            <div class="text-muted small fw-bold">COSTO TOTAL MERCANCÍA</div>
+        <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100 d-flex flex-column justify-content-center" style="background: linear-gradient(135deg, #ffffff, #fff5f5);">
+            <div class="fw-bold text-danger text-nowrap" style="font-size: clamp(1.25rem, 1.85vw, 2rem);">${{ costo_total|cop }}</div>
+            <div class="text-muted small fw-bold mt-1">COSTO TOTAL MERCANCÍA</div>
         </div>
     </div>
     {% endif %}
     <div class="col-md-3 col-6">
-        <div class="card border-0 shadow-sm rounded-4 p-3 text-center" style="background: linear-gradient(135deg, #ffffff, #f0fff4);">
-            <div class="fs-1 fw-bold text-success">${{ ventas_estimadas|cop }}</div>
-            <div class="text-muted small fw-bold">VALOR ESTIMADO VENTAS</div>
+        <div class="card border-0 shadow-sm rounded-4 p-3 text-center h-100 d-flex flex-column justify-content-center" style="background: linear-gradient(135deg, #ffffff, #f0fff4);">
+            <div class="fw-bold text-success text-nowrap" style="font-size: clamp(1.25rem, 1.85vw, 2rem);">${{ ventas_estimadas|cop }}</div>
+            <div class="text-muted small fw-bold mt-1">VALOR ESTIMADO VENTAS</div>
         </div>
     </div>
 </div>
@@ -641,11 +641,12 @@
         document.getElementById('formCambioCelularCompartido').action = URL_CAMBIO_TPL.replace('999999999', id);
         document.getElementById('cambioCompTitulo').textContent = btn.dataset.titulo || '';
         document.getElementById('cambioCompImei').textContent = 'IMEI: ' + (btn.dataset.imei || '');
-        {% if current_user.rol != 'coordinador' %}
-        document.getElementById('cambioCompDetalle').textContent = `Color: ${btn.dataset.color || 'N/A'} | Costo Ref: $${btn.dataset.costo || '0'}`;
-        {% else %}
-        document.getElementById('cambioCompDetalle').textContent = `Color: ${btn.dataset.color || 'N/A'}`;
-        {% endif %}
+        const mostrarCostoRef = ("{{ 'true' if current_user.rol != 'coordinador' else 'false' }}" === "true");
+        if (mostrarCostoRef) {
+            document.getElementById('cambioCompDetalle').textContent = `Color: ${btn.dataset.color || 'N/A'} | Costo Ref: $${btn.dataset.costo || '0'}`;
+        } else {
+            document.getElementById('cambioCompDetalle').textContent = `Color: ${btn.dataset.color || 'N/A'}`;
+        }
         bootstrap.Modal.getOrCreateInstance(document.getElementById('modalCambioCelularCompartido')).show();
     }
 
@@ -692,7 +693,7 @@
                 const newDynamic = doc.getElementById('celularesDynamicContainer');
                 if (newDynamic) {
                     dynamicContainer.innerHTML = newDynamic.innerHTML;
-                    if (typeof deseleccionarTodos === 'function') deseleccionarTodos();
+                    if (typeof restaurarChecksVisibles === 'function') restaurarChecksVisibles();
                 }
                 try { window.history.replaceState({}, '', url); } catch (e) {}
             } catch (err) {
@@ -747,6 +748,10 @@
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                 }
             });
+        }
+
+        if (typeof restaurarChecksVisibles === 'function') {
+            restaurarChecksVisibles();
         }
     });
 
@@ -1123,6 +1128,66 @@ function toggleTipoArregloOtro(sel, targetContainerId) {
     }
 }
 
+const CEL_SELECT_STORAGE_KEY = 'lifestore_celulares_seleccion_lote';
+const selectedCelularesMap = new Map();
+
+(function cargarSeleccionPersistente() {
+    try {
+        const raw = sessionStorage.getItem(CEL_SELECT_STORAGE_KEY);
+        if (raw) {
+            const arr = JSON.parse(raw);
+            if (Array.isArray(arr)) {
+                arr.forEach(item => {
+                    if (item && item.id) selectedCelularesMap.set(String(item.id), item);
+                });
+            }
+        }
+    } catch (e) {}
+})();
+
+function guardarSeleccionPersistente() {
+    try {
+        sessionStorage.setItem(CEL_SELECT_STORAGE_KEY, JSON.stringify(Array.from(selectedCelularesMap.values())));
+    } catch (e) {}
+}
+
+function refrescarBarraSeleccion() {
+    const checks = document.querySelectorAll('.check-celular');
+    const checksMarcados = document.querySelectorAll('.check-celular:checked');
+    const master = document.getElementById('checkAllCelulares');
+    const barra = document.getElementById('barraAccionesLote');
+    const cantBadge = document.getElementById('cantSeleccionados');
+    const totalSeleccionados = selectedCelularesMap.size;
+
+    if (cantBadge) cantBadge.textContent = totalSeleccionados;
+
+    if (master) {
+        if (checks.length > 0) {
+            master.checked = (checksMarcados.length === checks.length);
+            master.indeterminate = (checksMarcados.length > 0 && checksMarcados.length < checks.length);
+        } else {
+            master.checked = false;
+            master.indeterminate = false;
+        }
+    }
+
+    if (barra) {
+        if (totalSeleccionados > 0) {
+            barra.classList.remove('d-none');
+        } else {
+            barra.classList.add('d-none');
+        }
+    }
+}
+
+function restaurarChecksVisibles() {
+    const checks = document.querySelectorAll('.check-celular');
+    checks.forEach(chk => {
+        chk.checked = selectedCelularesMap.has(String(chk.value));
+    });
+    refrescarBarraSeleccion();
+}
+
 function toggleSelectAll(master) {
     const checks = document.querySelectorAll('.check-celular');
     checks.forEach(chk => {
@@ -1135,50 +1200,33 @@ function toggleSelectAll(master) {
 }
 
 function actualizarSeleccionados() {
-    const checks = document.querySelectorAll('.check-celular:checked');
-    const totalChecks = document.querySelectorAll('.check-celular');
-    const master = document.getElementById('checkAllCelulares');
-    const barra = document.getElementById('barraAccionesLote');
-    const cantBadge = document.getElementById('cantSeleccionados');
-
-    if (cantBadge) cantBadge.textContent = checks.length;
-
-    if (master && totalChecks.length > 0) {
-        master.checked = (checks.length === totalChecks.length);
-        master.indeterminate = (checks.length > 0 && checks.length < totalChecks.length);
-    }
-
-    if (barra) {
-        if (checks.length > 0) {
-            barra.classList.remove('d-none');
+    const checks = document.querySelectorAll('.check-celular');
+    checks.forEach(chk => {
+        const key = String(chk.value);
+        if (chk.checked) {
+            selectedCelularesMap.set(key, {
+                id: chk.value,
+                nombre: chk.dataset.nombre || '',
+                imei: chk.dataset.imei || ''
+            });
         } else {
-            barra.classList.add('d-none');
+            selectedCelularesMap.delete(key);
         }
-    }
+    });
+    guardarSeleccionPersistente();
+    refrescarBarraSeleccion();
 }
 
 function deseleccionarTodos() {
+    selectedCelularesMap.clear();
+    try { sessionStorage.removeItem(CEL_SELECT_STORAGE_KEY); } catch (e) {}
     const checks = document.querySelectorAll('.check-celular');
     checks.forEach(chk => { chk.checked = false; });
-    const master = document.getElementById('checkAllCelulares');
-    if (master) {
-        master.checked = false;
-        master.indeterminate = false;
-    }
-    actualizarSeleccionados();
+    refrescarBarraSeleccion();
 }
 
 function getSelectedCelulares() {
-    const checks = document.querySelectorAll('.check-celular:checked');
-    const selected = [];
-    checks.forEach(chk => {
-        selected.push({
-            id: chk.value,
-            nombre: chk.dataset.nombre || '',
-            imei: chk.dataset.imei || ''
-        });
-    });
-    return selected;
+    return Array.from(selectedCelularesMap.values());
 }
 
 function abrirModalEliminarIndividual(id, nombre, imei) {
@@ -1250,6 +1298,21 @@ function abrirModalSoporteLote() {
     const modal = new bootstrap.Modal(document.getElementById('modalSoporteLote'));
     modal.show();
 }
+
+document.addEventListener('DOMContentLoaded', function() {
+    const formElim = document.getElementById('formEliminarSeguro');
+    if (formElim) {
+        formElim.addEventListener('submit', function() {
+            try { sessionStorage.removeItem(CEL_SELECT_STORAGE_KEY); } catch (e) {}
+        });
+    }
+    const modalSopForm = document.querySelector('#modalSoporteLote form');
+    if (modalSopForm) {
+        modalSopForm.addEventListener('submit', function() {
+            try { sessionStorage.removeItem(CEL_SELECT_STORAGE_KEY); } catch (e) {}
+        });
+    }
+});
 </script>
 
 <!-- MODAL IMÁGENES FIJAS POR REFERENCIA -->
