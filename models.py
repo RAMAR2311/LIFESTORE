@@ -536,6 +536,7 @@ class Sale(db.Model):
     costo_total_obsequios = db.Column(db.Numeric(12, 2), default=0.0, nullable=False)
     ingreso_neto_real = db.Column(db.Numeric(12, 2), default=0.0, nullable=False)
     canal_venta = db.Column(db.String(50), nullable=True)
+    observaciones = db.Column(db.Text, nullable=True)
     
     detalles = db.relationship('SaleDetail', backref='venta', lazy=True, cascade="all, delete-orphan")
     pagos = db.relationship('SalePayment', backref='venta', lazy=True, cascade="all, delete-orphan")

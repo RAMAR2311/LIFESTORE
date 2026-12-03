@@ -250,7 +250,8 @@ def procesar_venta():
             branch_id=sale_branch_id,
             numero_factura=numero_factura_generado,
             shift_id=turno_activo.id if turno_activo else None,
-            canal_venta=canal_venta
+            canal_venta=canal_venta,
+            observaciones=(data.get('observaciones') or '').strip() or None
         )
         db.session.add(nueva_venta)
         db.session.flush()

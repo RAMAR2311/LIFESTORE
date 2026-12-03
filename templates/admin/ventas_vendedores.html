@@ -182,6 +182,10 @@
                                                         • <strong>{{ prod.nombre }}</strong> (x{{ prod.cantidad }}) 
                                                         {% if prod.es_retoma %}
                                                             <span class="badge bg-info text-dark ms-1">Retoma (Bolsa 15%)</span>
+                                                        {% elif not prod.es_celular %}
+                                                            <span class="badge bg-secondary bg-opacity-10 text-secondary border ms-1">Sin comisión (Accesorio / Servicio)</span>
+                                                        {% elif prod.es_obsequio %}
+                                                            <span class="badge bg-light text-muted border ms-1">Obsequio ($0)</span>
                                                         {% else %}
                                                             <span class="badge bg-light text-dark border ms-1">+${{ prod.comision_fija|cop }} <small class="text-muted">(${{ prod.comision_total_item|cop }} / {{ prod.num_asesores }})</small></span>
                                                         {% endif %}

@@ -487,6 +487,24 @@
                 </button>
             </div>
 
+            <!-- Observaciones opcionales de la compra -->
+            <div class="mb-3">
+                <button type="button"
+                        id="btn_toggle_observaciones_venta"
+                        class="btn btn-sm btn-outline-secondary rounded-pill fw-semibold w-100 d-flex align-items-center justify-content-center gap-1"
+                        onclick="toggleObservacionesVenta()">
+                    <i class="fa-regular fa-comment-dots"></i>
+                    <span id="lbl_toggle_observaciones_venta">Añadir observaciones</span>
+                </button>
+                <div id="venta_obs_container" class="d-none mt-2">
+                    <textarea id="venta_observaciones"
+                              class="form-control form-control-sm pos-input"
+                              rows="2"
+                              maxlength="500"
+                              placeholder="Observación opcional de la compra (ej: acuerdo de entrega, detalle especial...)"></textarea>
+                </div>
+            </div>
+
             <!-- Botón de Cobro Masivo -->
             <div class="d-grid gap-2 mt-auto">
                 <button type="button" class="btn-checkout-primary shadow-sm" id="btn_process_sale">
@@ -2023,6 +2041,11 @@
             retomasLista = [];
             prefillSupportClient = null;
             if (document.getElementById('cliente_nombre')) document.getElementById('cliente_nombre').value = '';
+            if (document.getElementById('venta_observaciones')) document.getElementById('venta_observaciones').value = '';
+            const obsBox = document.getElementById('venta_obs_container');
+            if (obsBox) obsBox.classList.add('d-none');
+            const lblObs = document.getElementById('lbl_toggle_observaciones_venta');
+            if (lblObs) lblObs.textContent = 'Añadir observaciones';
             if (document.getElementById('cliente_documento')) document.getElementById('cliente_documento').value = '';
             if (document.getElementById('cliente_telefono')) document.getElementById('cliente_telefono').value = '';
             limpiarComprobanteUnico();
@@ -2867,6 +2890,20 @@ function eliminarRetomaActual() {
     });
 
 
+    function toggleObservacionesVenta() {
+        const box = document.getElementById('venta_obs_container');
+        const txt = document.getElementById('venta_observaciones');
+        const lbl = document.getElementById('lbl_toggle_observaciones_venta');
+        if (!box) return;
+        const hidden = box.classList.toggle('d-none');
+        if (!hidden) {
+            if (lbl) lbl.textContent = 'Ocultar observaciones';
+            if (txt) txt.focus();
+        } else {
+            if (lbl) lbl.textContent = (txt && txt.value.trim()) ? 'Ver / editar observaciones' : 'Añadir observaciones';
+        }
+    }
+
     async function procesarPagoGlobal(datosCliente = null) {
         const canalVentaSelect = document.getElementById('canal_venta');
         const canalVentaVal = canalVentaSelect ? canalVentaSelect.value : '';
@@ -2901,7 +2938,8 @@ function eliminarRetomaActual() {
             pagos: pagosPayload,
             fecha_venta: document.getElementById('fecha_venta_input') ? document.getElementById('fecha_venta_input').value : null,
             cliente: datosCliente,
-            retoma_data: retomasLista
+            retoma_data: retomasLista,
+            observaciones: (document.getElementById('venta_observaciones')?.value || '').trim()
         };
 
         const btnProcess = document.getElementById('btn_process_sale');

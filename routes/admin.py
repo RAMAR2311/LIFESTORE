@@ -1283,6 +1283,20 @@ def numero_a_letras(numero):
     return " ".join(partes).strip() + " PESOS M/CTE"
 
 
+def _es_detalle_celular_comisionable(det):
+    """Retorna True únicamente si el ítem vendido corresponde a un celular (no accesorio, servicio ni obsequio)."""
+    if getattr(det, 'es_servicio', False):
+        return False
+    prod = det.producto
+    if not prod:
+        return False
+    if prod.tipo_inventario == 'celulares':
+        return True
+    if prod.tipo_inventario == 'externos' and (bool(prod.imei) or bool(prod.modelo_celular)):
+        return True
+    return False
+
+
 @admin_bp.route('/ventas-vendedores', methods=['GET'])
 @login_required
 @admin_required
@@ -1361,17 +1375,20 @@ def ventas_vendedores():
                         cant = d.cantidad_vendida or 1
                         precio_u = Decimal(str(d.precio_venta_final or 0))
                         subtot = precio_u * Decimal(str(cant))
-                        monto_inventario_venta += subtot
                         nom_item = d.producto.nombre if d.producto else (d.nombre_manual or 'Producto')
                         imei_item = d.producto.imei if (d.producto and d.producto.imei) else 'N/A'
-                        
+
+                        es_celular = _es_detalle_celular_comisionable(d)
                         es_retoma = bool(d.producto and d.producto.retoma_origen)
                         es_regalo = bool(getattr(d, 'es_obsequio', False) or precio_u == 0)
-                        
-                        # Comisión fija dividida equitativamente entre los asesores que abrieron caja
+
+                        if es_celular:
+                            monto_inventario_venta += subtot
+
+                        # Comisión fija dividida equitativamente entre los asesores que abrieron caja (SOLO CELULARES)
                         comision_item = Decimal('0.0')
                         comision_item_cuota = Decimal('0.0')
-                        if not es_retoma and not es_regalo:
+                        if es_celular and not es_retoma and not es_regalo:
                             tiene_items_inventario = True
                             comision_item = comision_fija_num * Decimal(str(cant))
                             comision_item_cuota = comision_item / Decimal(str(num_asesores_turno))
@@ -1384,6 +1401,7 @@ def ventas_vendedores():
                             'cantidad': cant,
                             'precio': precio_u,
                             'subtotal': subtot,
+                            'es_celular': es_celular,
                             'es_retoma': es_retoma,
                             'es_obsequio': es_regalo,
                             'comision_fija': comision_item_cuota if participa_turno else comision_item,
@@ -2227,9 +2245,10 @@ def calcular_liquidacion_asesor(asesor_id, start_date, end_date, comision_fija_n
 
             for d in v.detalles:
                 cant = d.cantidad_vendida or 1
+                es_celular = _es_detalle_celular_comisionable(d)
                 es_retoma = bool(d.producto and d.producto.retoma_origen)
                 es_regalo = bool(getattr(d, 'es_obsequio', False) or (d.precio_venta_final or 0) == 0)
-                if not es_retoma and not es_regalo:
+                if es_celular and not es_retoma and not es_regalo:
                     comision_item = comision_fija_num * Decimal(str(cant))
                     comision_inventario += comision_item / Decimal(str(num_asesores))
                     items_inventario_count += cant
