@@ -1,6 +1,6 @@
 from flask import Blueprint, request, jsonify, flash, redirect, render_template, abort, url_for, send_file, session, current_app
 from flask_login import login_required, current_user
-from models import db, Product, ProductVariant, Sale, SaleDetail, SalePayment, SaleClient, Expense, Retoma, obtener_hora_bogota, PriceApproval, Asesor, Provider, Branch, BranchStock, CashShift, SupportServiceCatalog, TechnicalService
+from models import db, Product, ProductVariant, Sale, SaleDetail, SalePayment, SaleClient, Expense, Retoma, obtener_hora_bogota, PriceApproval, Asesor, Provider, Branch, BranchStock, SupportServiceCatalog, TechnicalService
 from decorators import admin_required
 from decimal import Decimal
 from datetime import datetime, timedelta
@@ -1477,7 +1477,7 @@ def eliminar_venta(sale_id):
     except ValueError as ve:
         db.session.rollback()
         flash(str(ve), 'warning')
-    except Exception as e:
+    except Exception:
         db.session.rollback()
         flash('Ocurrió un error al anular la venta.', 'danger')
         
@@ -1488,7 +1488,7 @@ def eliminar_venta(sale_id):
 @login_required 
 def catalogo():
     from models import Maneo, TechnicalService, DeviceExchange
-    from sqlalchemy.orm import selectinload, joinedload
+    from sqlalchemy.orm import selectinload
 
     query_str = request.args.get('q', '').strip()
     referencia_filtro = request.args.get('referencia', '').strip()
@@ -1915,7 +1915,6 @@ def editar_pago_venta(sale_id):
 
     try:
         from models import AuditLog, ArqueoCaja, BranchStock, StockAdjustment, TechnicalService
-        from services.stock_service import sync_global_product_stock
 
         # 0. Capturar desglose antiguo de pagos por método (para sincronizar Bancos si ya había cierre)
         pagos_antiguos_map = {}
@@ -1933,7 +1932,6 @@ def editar_pago_venta(sale_id):
 
         # 1. Revisar si la venta tiene Retomas y si el usuario solicitó eliminar o cambiar el valor de alguna
         retomas_originales = list(venta.retomas_asociadas or [])
-        total_retomas_original = sum(Decimal(str(r.valor_retoma or 0)) for r in retomas_originales)
         hubo_cambio_retoma = False
         cambios_retoma_plan = []
 
@@ -2068,7 +2066,6 @@ def editar_pago_venta(sale_id):
             if m_norm != 'retoma':
                 pagos_nuevos_map[m_norm] = pagos_nuevos_map.get(m_norm, Decimal('0')) + mon_val
 
-        monto_anterior = Decimal(str(venta.monto_total)) if venta.monto_total else Decimal('0')
         venta.monto_total = nuevo_total
         venta.metodo_pago = pagos_procesados[0][0] if len(pagos_procesados) == 1 else 'mixto'
         venta.ingreso_neto_real = max(Decimal('0.00'), nuevo_total - Decimal(str(venta.costo_total_obsequios or 0)))

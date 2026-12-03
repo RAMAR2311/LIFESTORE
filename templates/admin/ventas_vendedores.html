@@ -182,8 +182,6 @@
                                                         • <strong>{{ prod.nombre }}</strong> (x{{ prod.cantidad }}) 
                                                         {% if prod.es_retoma %}
                                                             <span class="badge bg-info text-dark ms-1">Retoma (Bolsa 15%)</span>
-                                                        {% elif not prod.es_celular %}
-                                                            <span class="badge bg-secondary bg-opacity-10 text-secondary border ms-1">Sin comisión (Accesorio / Servicio)</span>
                                                         {% elif prod.es_obsequio %}
                                                             <span class="badge bg-light text-muted border ms-1">Obsequio ($0)</span>
                                                         {% else %}
@@ -573,8 +571,9 @@
                 </div>
             </div>
 
+            <script type="application/json" id="saldosLocalesComJson">{{ (saldos_locales or {})|tojson|safe }}</script>
             <script>
-            const SALDOS_LOCALES_COM = {{ (saldos_locales or {})|tojson }};
+            const SALDOS_LOCALES_COM = JSON.parse(document.getElementById('saldosLocalesComJson')?.textContent || '{}');
 
             function formatCOPCom(val) {
                 const n = Math.round(Number(val) || 0);

@@ -70,7 +70,7 @@ def procesar_logo_sucursal(file_storage, codigo):
         final_path = os.path.join(logo_folder, clean_png_name)
         im.save(final_path, 'PNG', optimize=True)
         return f"/static/uploads/logos/{clean_png_name}"
-    except Exception as e:
+    except Exception:
         file_storage.seek(0)
         clean_filename = secure_filename(f"logo_{codigo.lower()}_{uuid.uuid4().hex[:6]}{ext}")
         file_storage.save(os.path.join(logo_folder, clean_filename))
@@ -141,7 +141,7 @@ def vendedores():
                 db.session.add(nuevo_usuario)
                 db.session.commit()
                 flash(f"¡Usuario '{nombre}' registrado con rol '{rol}' y permisos configurados exitosamente!", "success")
-            except Exception as e:
+            except Exception:
                 db.session.rollback()
                 flash('Ocurrió un error en la base de datos al intentar registrar al usuario.', 'danger')
             
@@ -182,7 +182,7 @@ def eliminar_vendedor(id):
         usuario.email = f"eliminado_{usuario.id}_{usuario.email}"
         db.session.commit()
         flash(f"¡Usuario '{usuario.nombre}' eliminado exitosamente!", "success")
-    except Exception as e:
+    except Exception:
         db.session.rollback()
         flash("Ocurrió un error al intentar eliminar el usuario.", "danger")
         
@@ -255,7 +255,7 @@ def editar_vendedor(id):
 
         db.session.commit()
         flash(f"¡Usuario '{usuario.nombre}' actualizado exitosamente!", "success")
-    except Exception as e:
+    except Exception:
         db.session.rollback()
         flash("Ocurrió un error al intentar actualizar el usuario.", "danger")
         
@@ -298,7 +298,7 @@ def actualizar_permisos_vendedor(id):
 
     return redirect(url_for('admin_bp.vendedores'))
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 @admin_bp.route('/dashboard')
 @login_required
@@ -455,7 +455,7 @@ def dashboard():
     aprobaciones_pendientes = PriceApproval.query.filter_by(estado='pendiente').count()
 
     # 4.1 KPIs y Flujo de Traslados de la Jornada (Hoy)
-    from models import StockTransfer, StockTransferItem
+    from models import StockTransfer
     inicio_hoy = hoy.replace(hour=0, minute=0, second=0, microsecond=0)
     fin_hoy = inicio_hoy + timedelta(days=1)
 
@@ -877,7 +877,7 @@ def maneos_facturar(id):
             flash(f'Maneo facturado parcialmente. Se registró la venta de ${precio_venta * cantidad_vendida} y se devolvieron {cantidad_no_vendida} uds al inventario.', 'success')
         else:
             flash(f'Maneo facturado totalmente. Se registró la venta de ${precio_venta * cantidad_vendida} en la caja.', 'success')
-    except Exception as e:
+    except Exception:
         db.session.rollback()
         flash('Error al facturar el maneo.', 'danger')
 
@@ -938,7 +938,7 @@ def maneos_devolver(id):
             db.session.commit()
             flash(f'Devolución parcial registrada. Se devolvieron {cantidad_devuelta} uds al inventario. Quedan {unidades_restantes} uds pendientes de cobrar.', 'info')
 
-    except Exception as e:
+    except Exception:
         db.session.rollback()
         flash('Error al procesar la devolución.', 'danger')
 
@@ -979,7 +979,7 @@ def balance_financiero():
         return redirect(url_for('admin_bp.dashboard'))
 
     from flask import session
-    from models import Retoma, Cliente, Provider, Expense, Sale, SaleDetail, Product, Branch, BranchStock
+    from models import Cliente, Provider, Expense, Sale, Product, Branch
 
     active_branch_id = session.get('active_branch_id')
     active_branch_obj = Branch.query.get(active_branch_id) if active_branch_id else None
@@ -1379,11 +1379,13 @@ def ventas_vendedores():
                         imei_item = d.producto.imei if (d.producto and d.producto.imei) else 'N/A'
 
                         es_celular = _es_detalle_celular_comisionable(d)
+                        if not es_celular:
+                            continue
+
                         es_retoma = bool(d.producto and d.producto.retoma_origen)
                         es_regalo = bool(getattr(d, 'es_obsequio', False) or precio_u == 0)
 
-                        if es_celular:
-                            monto_inventario_venta += subtot
+                        monto_inventario_venta += subtot
 
                         # Comisión fija dividida equitativamente entre los asesores que abrieron caja (SOLO CELULARES)
                         comision_item = Decimal('0.0')
@@ -1652,7 +1654,7 @@ def parse_monto_comision(monto_raw):
                 try:
                     val = float(s)
                     return Decimal(str(int(round(val))))
-                except:
+                except Exception:
                     s = s.replace('.', '')
 
     try:
@@ -2409,7 +2411,7 @@ def nomina():
     """
     import calendar
     from datetime import datetime
-    from models import Asesor, Branch
+    from models import Asesor
     from routes.vales import _calcular_saldos_por_local_y_metodo, METODOS_PAGO_VALE
 
     mes_seleccionado = request.args.get('mes', '').strip()
@@ -2540,7 +2542,7 @@ def toggle_asesor(id):
         db.session.commit()
         estado = "activado" if asesor.activo else "desactivado"
         flash(f"Asesor '{asesor.nombre}' {estado} correctamente.", "success")
-    except Exception as e:
+    except Exception:
         db.session.rollback()
         flash('Error al cambiar el estado del asesor.', 'danger')
     return redirect(url_for('admin_bp.asesores'))

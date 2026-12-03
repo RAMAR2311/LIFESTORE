@@ -431,7 +431,8 @@
                                                         *</label>
                                                     <select name="tipo_arreglo" class="form-select form-select-sm"
                                                         required
-                                                        onchange="toggleTipoArregloW(this, 'otro_tipo_w_{{ w.id }}')">
+                                                        data-target-id="otro_tipo_w_{{ w.id }}"
+                                                        onchange="toggleTipoArregloW(this, this.dataset.targetId)">
                                                         <option value="Cambio de Pantalla / Display">Cambio de Pantalla
                                                             / Display</option>
                                                         <option value="Cambio de Batería">Cambio de Batería</option>

@@ -1034,6 +1034,9 @@
 ]
 </script>
 
+<script type="application/json" id="prefillSupportOrdersJson">{{ prefill_support_orders|tojson|safe if prefill_support_orders is defined and prefill_support_orders else '[]' }}</script>
+<script type="application/json" id="prefillSupportOrderJson">{{ prefill_support_order|tojson|safe if prefill_support_order else 'null' }}</script>
+
 <script>
     const csrf_token = "{{ csrf_token() }}";
     let carrito = [];
@@ -3268,8 +3271,10 @@ function eliminarRetomaActual() {
 
     // Auto-agregar producto enviado desde el Catálogo Celulares o desde una o varias Órdenes de Soporte Técnico
     document.addEventListener('DOMContentLoaded', function() {
-        const prefillSupportOrders = {{ prefill_support_orders|tojson|safe if prefill_support_orders is defined and prefill_support_orders else '[]' }};
-        const prefillSupportOrder = {{ prefill_support_order|tojson|safe if prefill_support_order else 'null' }};
+        const prefillSupportOrdersEl = document.getElementById('prefillSupportOrdersJson');
+        const prefillSupportOrderEl = document.getElementById('prefillSupportOrderJson');
+        const prefillSupportOrders = prefillSupportOrdersEl ? JSON.parse(prefillSupportOrdersEl.textContent || '[]') : [];
+        const prefillSupportOrder = prefillSupportOrderEl ? JSON.parse(prefillSupportOrderEl.textContent || 'null') : null;
         const ordenesSoporteCargar = prefillSupportOrders.length ? prefillSupportOrders : (prefillSupportOrder ? [prefillSupportOrder] : []);
         ordenesSoporteCargar.forEach(ord => {
             addServiceToCart(ord);

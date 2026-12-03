@@ -3,16 +3,15 @@ from datetime import timedelta
 from dotenv import load_dotenv
 load_dotenv()  # Carga variables desde .env (incluye OPENAI_API_KEY)
 from flask import Flask, redirect, url_for, send_from_directory, session, request, jsonify, flash
-from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
 from flask_login import LoginManager, current_user
 from flask_wtf.csrf import CSRFProtect, CSRFError, generate_csrf
 
 # Importar la instancia de db y modelos desde models
 from models import (
-    db, User, Branch, BranchStock, StockTransfer, StockTransferItem,
-    Product, ProductVariant, Sale, ArqueoCaja, StockAdjustment, Maneo, Expense, Warranty, Retoma, Vale,
-    ServerPayment, ZenicDataAgreementAudit, SupportServiceCatalog, ClientDirectory, ClientImportBatch, obtener_hora_bogota
+    db, User, Branch, BranchStock,
+    Product, Sale, ArqueoCaja, StockAdjustment, Maneo, Expense, Warranty, Retoma,
+    ServerPayment, ZenicDataAgreementAudit, obtener_hora_bogota
 )
 
 def create_app():
@@ -30,7 +29,7 @@ def create_app():
         try:
             from sqlalchemy import create_engine
             engine = create_engine(raw_db_url, connect_args={'connect_timeout': 2})
-            with engine.connect() as conn:
+            with engine.connect():
                 pass
             app.config['SQLALCHEMY_DATABASE_URI'] = raw_db_url
         except Exception:
@@ -494,7 +493,6 @@ def create_app():
             or request.path.startswith('/static/')
         ):
             return None
-        from models import CashShift
         branch_id = current_user.branch_id
         if not branch_id:
             b_def = Branch.query.filter_by(activa=True).order_by(Branch.id.asc()).first()

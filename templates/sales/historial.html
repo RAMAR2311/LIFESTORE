@@ -202,7 +202,7 @@
                     <i class="fa-solid fa-globe me-1"></i> Todas las Sedes (${{ (gran_total_periodo or 0)|cop }})
                 </button>
                 {% for suc_nombre, suc_info in desglose_sucursales.items() %}
-                <button type="button" class="btn btn-sm rounded-pill px-3 fw-semibold branch-tab-btn" data-branch="{{ suc_nombre|lower }}" onclick="seleccionarPestanaSucursal('{{ suc_nombre|lower }}')">
+                <button type="button" class="btn btn-sm rounded-pill px-3 fw-semibold branch-tab-btn" data-branch="{{ suc_nombre|lower }}" onclick="seleccionarPestanaSucursal(this.dataset.branch)">
                     <i class="fa-solid fa-shop me-1 text-primary"></i> {{ suc_nombre }} (${{ (suc_info.total_recaudado or 0)|cop }})
                 </button>
                 {% endfor %}
@@ -247,8 +247,12 @@
                 {% for m_key, m in suc_info.metodos.items() if m.total > 0 %}
                 <div class="col-12 col-sm-6 col-md-4 col-xl-3">
                     <div class="finance-card h-100" 
-                         style="--card-accent: {{ m.color }}; --card-bg-subtle: {{ m.bg_subtle }}; cursor: pointer;"
-                         onclick="filtrarTabla('{{ m.clave }}', '{{ suc_nombre }}')"
+                         style="cursor: pointer;"
+                         data-card-accent="{{ m.color }}"
+                         data-card-bg-subtle="{{ m.bg_subtle }}"
+                         data-metodo-clave="{{ m.clave }}"
+                         data-sucursal-nombre="{{ suc_nombre }}"
+                         onclick="filtrarTabla(this.dataset.metodoClave, this.dataset.sucursalNombre)"
                          title="Ver operaciones de {{ m.nombre }} en {{ suc_nombre }}">
                         <div>
                             <!-- Encabezado con método y badge de la sede -->
@@ -519,7 +523,7 @@
                             <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 fw-bold shadow-sm w-100" data-bs-toggle="modal" data-bs-target="#editPaymentModal{{ venta.id }}">
                                 <i class="fa-solid fa-pen-to-square me-1"></i> Editar Venta
                             </button>
-                                <button type="button" class="btn btn-danger btn-sm rounded-pill px-3 fw-bold shadow-sm w-100" onclick="abrirModalAnularVenta({{ venta.id }}, '{{ "%05d"|format(venta.id) }}', '{{ (venta.monto_total or 0)|cop }}')">
+                                <button type="button" class="btn btn-danger btn-sm rounded-pill px-3 fw-bold shadow-sm w-100" data-sale-id="{{ venta.id }}" data-folio="{{ "%05d"|format(venta.id) }}" data-total="{{ (venta.monto_total or 0)|cop }}" onclick="abrirModalAnularVenta(Number(this.dataset.saleId), this.dataset.folio, this.dataset.total)">
                                     <i class="fa-solid fa-trash me-1"></i> Anular
                                 </button>
                             
@@ -694,7 +698,9 @@
                                                                 <button type="button"
                                                                         class="btn btn-xs btn-outline-danger rounded-pill px-2 py-0.5 fw-bold"
                                                                         id="btnToggleDeleteRetoma{{ ret.id }}"
-                                                                        onclick="toggleEliminarRetomaModal({{ venta.id }}, {{ ret.id }})"
+                                                                        data-sale-id="{{ venta.id }}"
+                                                                        data-retoma-id="{{ ret.id }}"
+                                                                        onclick="toggleEliminarRetomaModal(Number(this.dataset.saleId), Number(this.dataset.retomaId))"
                                                                         title="Eliminar esta retoma de la factura y del inventario">
                                                                     <i class="fa-solid fa-trash-can me-1"></i> Quitar Retoma
                                                                 </button>
@@ -711,7 +717,8 @@
                                                                            class="form-control form-control-sm fw-bold text-danger text-end input-monto-retoma"
                                                                            value="{{ ret.valor_retoma|int }}"
                                                                            data-orig="{{ ret.valor_retoma|int }}"
-                                                                           oninput="formatearMontoInput(this); onCambioRetomaModal({{ venta.id }});">
+                                                                           data-sale-id="{{ venta.id }}"
+                                                                           oninput="formatearMontoInput(this); onCambioRetomaModal(Number(this.dataset.saleId));">
                                                                 </div>
                                                             </div>
                                                             <div id="msgEliminadaRetoma{{ ret.id }}" class="d-none mt-1 p-1.5 rounded bg-danger bg-opacity-10 text-danger extra-small fw-bold text-center">
@@ -742,7 +749,7 @@
 
                                                 <div class="d-flex justify-content-between align-items-center mb-2">
                                                     <p class="text-muted small mb-0"><i class="fa-solid fa-circle-info text-primary me-1"></i> Modifica o agrega métodos de pago y sus valores:</p>
-                                                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill fw-bold" onclick="agregarFilaPago({{ venta.id }})">
+                                                    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill fw-bold" data-sale-id="{{ venta.id }}" onclick="agregarFilaPago(Number(this.dataset.saleId))">
                                                         <i class="fa-solid fa-plus me-1"></i> Agregar Pago
                                                     </button>
                                                 </div>
@@ -768,10 +775,10 @@
                                                                 </div>
                                                                 <div class="col-5">
                                                                     <label class="form-label fw-bold small text-muted mb-1">Valor ($)</label>
-                                                                    <input type="text" inputmode="numeric" name="payment_amount[]" class="form-control form-control-sm border-0 bg-white shadow-sm fw-bold text-success text-end input-monto-pago" value="{{ pago.monto|int }}" oninput="formatearMontoInput(this); recalcularTotalModal({{ venta.id }});" required>
+                                                                    <input type="text" inputmode="numeric" name="payment_amount[]" class="form-control form-control-sm border-0 bg-white shadow-sm fw-bold text-success text-end input-monto-pago" value="{{ pago.monto|int }}" data-sale-id="{{ venta.id }}" oninput="formatearMontoInput(this); recalcularTotalModal(Number(this.dataset.saleId));" required>
                                                                 </div>
                                                                 <div class="col-2 text-end">
-                                                                    <button type="button" class="btn btn-sm btn-outline-danger w-100 rounded" onclick="eliminarFilaPago(this, {{ venta.id }})" title="Eliminar pago">
+                                                                    <button type="button" class="btn btn-sm btn-outline-danger w-100 rounded" data-sale-id="{{ venta.id }}" onclick="eliminarFilaPago(this, Number(this.dataset.saleId))" title="Eliminar pago">
                                                                         <i class="fa-solid fa-trash"></i>
                                                                     </button>
                                                                 </div>
@@ -797,10 +804,10 @@
                                                                 </div>
                                                                 <div class="col-5">
                                                                     <label class="form-label fw-bold small text-muted mb-1">Valor ($)</label>
-                                                                    <input type="text" inputmode="numeric" name="payment_amount[]" class="form-control form-control-sm border-0 bg-white shadow-sm fw-bold text-success text-end input-monto-pago" value="{{ venta.monto_total|int }}" oninput="formatearMontoInput(this); recalcularTotalModal({{ venta.id }});" required>
+                                                                    <input type="text" inputmode="numeric" name="payment_amount[]" class="form-control form-control-sm border-0 bg-white shadow-sm fw-bold text-success text-end input-monto-pago" value="{{ venta.monto_total|int }}" data-sale-id="{{ venta.id }}" oninput="formatearMontoInput(this); recalcularTotalModal(Number(this.dataset.saleId));" required>
                                                                 </div>
                                                                 <div class="col-2 text-end">
-                                                                    <button type="button" class="btn btn-sm btn-outline-danger w-100 rounded" onclick="eliminarFilaPago(this, {{ venta.id }})" title="Eliminar pago">
+                                                                    <button type="button" class="btn btn-sm btn-outline-danger w-100 rounded" data-sale-id="{{ venta.id }}" onclick="eliminarFilaPago(this, Number(this.dataset.saleId))" title="Eliminar pago">
                                                                         <i class="fa-solid fa-trash"></i>
                                                                     </button>
                                                                 </div>
@@ -990,6 +997,10 @@
 <!-- Inicializar Tooltips Bootstrap para Desglose de Pagos Mixtos -->
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.finance-card[data-card-accent]').forEach(function (card) {
+            if (card.dataset.cardAccent) card.style.setProperty('--card-accent', card.dataset.cardAccent);
+            if (card.dataset.cardBgSubtle) card.style.setProperty('--card-bg-subtle', card.dataset.cardBgSubtle);
+        });
         var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
         tooltipTriggerList.map(function (el) {
             return new bootstrap.Tooltip(el);

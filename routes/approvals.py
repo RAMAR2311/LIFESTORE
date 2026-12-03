@@ -1,6 +1,6 @@
 from flask import Blueprint, request, jsonify
 from flask_login import login_required, current_user
-from models import db, PriceApproval, Product, obtener_hora_bogota
+from models import db, PriceApproval, obtener_hora_bogota
 
 approvals_bp = Blueprint('approvals_bp', __name__)
 

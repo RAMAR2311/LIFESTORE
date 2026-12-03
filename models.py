@@ -364,15 +364,22 @@ class User(UserMixin, db.Model):
     arqueos = db.relationship('ArqueoCaja', foreign_keys='ArqueoCaja.vendedor_id', backref='cajero', lazy=True, overlaps="arqueos_registrados,vendedor")
 
     def __init__(self, nombre=None, email=None, telefono=None, password_hash=None, rol=None, branch_id=None, codigo_asesor=None, permisos_json=None, **kwargs):
-        if nombre is not None: kwargs['nombre'] = nombre
-        if email is not None: kwargs['email'] = email
-        if telefono is not None: kwargs['telefono'] = telefono
-        if password_hash is not None: kwargs['password_hash'] = password_hash
-        if rol is not None: kwargs['rol'] = rol
-        if branch_id is not None: kwargs['branch_id'] = branch_id
-        if codigo_asesor is not None: kwargs['codigo_asesor'] = codigo_asesor
-        if permisos_json is not None: kwargs['permisos_json'] = permisos_json
-        if 'sucursal' in kwargs: pass
+        if nombre is not None:
+            kwargs['nombre'] = nombre
+        if email is not None:
+            kwargs['email'] = email
+        if telefono is not None:
+            kwargs['telefono'] = telefono
+        if password_hash is not None:
+            kwargs['password_hash'] = password_hash
+        if rol is not None:
+            kwargs['rol'] = rol
+        if branch_id is not None:
+            kwargs['branch_id'] = branch_id
+        if codigo_asesor is not None:
+            kwargs['codigo_asesor'] = codigo_asesor
+        if permisos_json is not None:
+            kwargs['permisos_json'] = permisos_json
         super(User, self).__init__(**kwargs)
 
     @property
