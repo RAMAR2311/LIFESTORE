@@ -1284,7 +1284,7 @@ def numero_a_letras(numero):
 
 
 def _es_detalle_celular_comisionable(det):
-    """Retorna True únicamente si el ítem vendido corresponde a un celular (no accesorio, servicio ni obsequio)."""
+    """Retorna True si el ítem vendido es un celular o cualquier equipo con IMEI (no accesorio sin IMEI ni servicio)."""
     if getattr(det, 'es_servicio', False):
         return False
     prod = det.producto
@@ -1292,7 +1292,9 @@ def _es_detalle_celular_comisionable(det):
         return False
     if prod.tipo_inventario == 'celulares':
         return True
-    if prod.tipo_inventario == 'externos' and (bool(prod.imei) or bool(prod.modelo_celular)):
+    if (prod.imei and str(prod.imei).strip()) or (prod.imei2 and str(prod.imei2).strip()):
+        return True
+    if prod.tipo_inventario == 'externos' and bool(prod.modelo_celular):
         return True
     return False
 
