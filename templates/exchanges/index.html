@@ -14,6 +14,10 @@
             <p class="text-muted small mb-0 mt-1">Control y trazabilidad de celulares entregados a cambio con terceros o aliados comerciales.</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
+            <!-- Botón Salida a Cambio (Doy celular primero, quedo pendiente por recibir) -->
+            <button type="button" class="btn btn-info text-dark rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalSalidaCambio">
+                <i class="fa-solid fa-paper-plane me-1"></i> Dar Celular en Cambio
+            </button>
             <!-- Botón Entrada a Cambio (Me entregan primero, quedo pendiente) -->
             <button type="button" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalEntradaCambio">
                 <i class="fa-solid fa-circle-arrow-down me-1"></i> + Recibir Celular a Cambio
@@ -1054,6 +1058,136 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 });
+</script>
+
+<!-- MODAL DAR CELULAR EN CAMBIO (DOY CELULAR DEL INVENTARIO, QUEDA PENDIENTE POR RECIBIR) -->
+<div class="modal fade text-start" id="modalSalidaCambio" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header border-bottom py-3">
+                <h6 class="modal-title fw-bold text-brand-black mb-0">
+                    <i class="fa-solid fa-arrow-right-arrow-left text-info me-2"></i>Dar Celular en Cambio
+                </h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{{ url_for('exchanges_bp.registrar_salida_cambio') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="origen_modulo" value="exchanges">
+                <div class="modal-body py-3">
+                    <p class="small text-muted mb-3">
+                        Selecciona el celular de tu inventario que estás entregando a cambio. Su stock pasará a 0 y quedará en estado <strong>PENDIENTE</strong> hasta recibir el otro equipo.
+                    </p>
+
+                    <div class="mb-3">
+                        <label class="form-label fw-bold small text-muted">Buscar y Seleccionar Celular del Inventario *</label>
+                        <input type="text" id="filtroSalidaCambioInput" class="form-control form-control-sm mb-2"
+                               placeholder="🔍 Filtrar por modelo, IMEI o color..." autocomplete="off"
+                               oninput="filtrarOpcionesSalidaCambio(this.value)">
+                        <select name="product_id" id="selectSalidaCambioProd" class="form-select form-select-sm" required>
+                            <option value="" disabled selected>-- Elige el equipo disponible ({{ celulares_disponibles|length }}) --</option>
+                            {% for cel in celulares_disponibles %}
+                            <option value="{{ cel.id }}" data-search="{{ ((cel.nombre or '') ~ ' ' ~ (cel.marca or '') ~ ' ' ~ (cel.modelo_celular or '') ~ ' ' ~ (cel.color or '') ~ ' ' ~ (cel.imei or '') ~ ' ' ~ (cel.imei2 or ''))|lower }}">
+                                {{ cel.nombre }} | IMEI: {{ cel.imei or 'N/A' }}{% if current_user.rol != 'coordinador' %} | Costo: ${{ cel.precio_costo|cop }}{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        {% if not celulares_disponibles %}
+                        <small class="text-danger d-block mt-1">No hay celulares con stock disponible en tu sede activa.</small>
+                        {% endif %}
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small text-muted">Asesor Responsable *</label>
+                            <select name="asesor_id" class="form-select form-select-sm" required>
+                                <option value="">-- Seleccionar Asesor --</option>
+                                {% for a in asesores %}
+                                <option value="{{ a.id }}">{{ a.nombre }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold small text-muted">Persona / Aliado que recibe *</label>
+                            <select name="partner_id" id="partnerSelectSalidaModal" class="form-select form-select-sm" onchange="toggleNuevoAliadoSalidaModal(this.value)">
+                                <option value="">-- Seleccionar Aliado --</option>
+                                {% for p in partners %}
+                                <option value="{{ p.id }}">{{ p.nombre }}{% if p.contacto %} ({{ p.contacto }}){% endif %}</option>
+                                {% endfor %}
+                                <option value="__NUEVO__">+ Registrar Nueva Persona</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div id="nuevoAliadoFieldsSalidaModal" class="p-2 mb-3 bg-light rounded border" style="display: none;">
+                        <div class="mb-2">
+                            <label class="form-label extra-small fw-bold text-muted">Nombre de la Persona / Empresa *</label>
+                            <input type="text" name="nuevo_partner_nombre" id="nuevoPartnerNombreSalida" class="form-control form-control-sm" placeholder="Ej: Celulares Express / Pedro">
+                        </div>
+                        <div>
+                            <label class="form-label extra-small fw-bold text-muted">Teléfono / WhatsApp</label>
+                            <input type="text" name="nuevo_partner_contacto" class="form-control form-control-sm" placeholder="Ej: 3101234567">
+                        </div>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="form-label fw-bold small text-muted">Motivo / Equipo esperado a cambio</label>
+                        <textarea name="motivo_salida" class="form-control form-control-sm" rows="2" placeholder="Ej: Se entrega negro a cambio de uno dorado que llega mañana..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top py-2 bg-light">
+                    <button type="button" class="btn btn-light rounded-pill btn-sm px-3" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-info text-dark rounded-pill btn-sm px-4 fw-bold shadow-sm">
+                        <i class="fa-solid fa-paper-plane me-1"></i> Entregar a Cambio
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+function toggleNuevoAliadoSalidaModal(val) {
+    const box = document.getElementById('nuevoAliadoFieldsSalidaModal');
+    const inpNom = document.getElementById('nuevoPartnerNombreSalida');
+    if (!box) return;
+    if (val === '__NUEVO__') {
+        box.style.display = 'block';
+        if (inpNom) inpNom.required = true;
+    } else {
+        box.style.display = 'none';
+        if (inpNom) {
+            inpNom.required = false;
+            inpNom.value = '';
+        }
+    }
+}
+
+function filtrarOpcionesSalidaCambio(query) {
+    const sel = document.getElementById('selectSalidaCambioProd');
+    if (!sel) return;
+    const q = (query || '').trim().toLowerCase();
+    const opts = Array.from(sel.options);
+    let visibleCount = 0;
+    let firstVisibleOpt = null;
+
+    opts.forEach((opt, idx) => {
+        if (idx === 0) return;
+        const txt = (opt.dataset.search || opt.textContent || '').toLowerCase();
+        const match = !q || txt.includes(q);
+        opt.hidden = !match;
+        opt.disabled = !match;
+        if (match) {
+            visibleCount++;
+            if (!firstVisibleOpt) firstVisibleOpt = opt;
+        }
+    });
+
+    if (q && visibleCount === 1 && firstVisibleOpt) {
+        sel.value = firstVisibleOpt.value;
+    } else if (sel.selectedIndex > 0 && sel.options[sel.selectedIndex].hidden) {
+        sel.selectedIndex = 0;
+    }
+}
 </script>
 
 <!-- MODAL ENTRADA DE CELULAR A CAMBIO (ME ENTREGAN PRIMERO, QUEDO PENDIENTE DE ENTREGAR) -->

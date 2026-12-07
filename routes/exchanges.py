@@ -12,6 +12,121 @@ def obtener_hora_bogota():
     tz = pytz.timezone('America/Bogota')
     return datetime.now(tz).replace(tzinfo=None)
 
+
+def _crear_o_reingresar_celular_cambio(
+    *,
+    imei1,
+    imei2,
+    marca,
+    modelo,
+    color,
+    memoria,
+    bateria,
+    inventario,
+    costo_val,
+    minimo_val,
+    sugerido_val,
+    dest_branch_id,
+    partner_nombre,
+    sku_prefix,
+    observacion_texto,
+    cambio_actual=None,
+):
+    """Crea un nuevo celular por cambio o reactiva inteligentemente uno previo con stock en 0."""
+    conflicto_activo = Product.query.filter(
+        db.or_(Product.imei == imei1, Product.imei2 == imei1),
+        Product.cantidad_stock > 0,
+    ).first()
+    if conflicto_activo:
+        raise ValueError(
+            f'El IMEI "{imei1}" ya se encuentra activo en inventario ({conflicto_activo.nombre}).'
+        )
+
+    existente = Product.query.filter_by(imei=imei1).first()
+    nombre_nuevo = f"Celular {marca} {modelo} {color} {memoria}".strip()
+
+    if existente:
+        if cambio_actual and cambio_actual.product_salida_id == existente.id:
+            raise ValueError(
+                f'El IMEI "{imei1}" corresponde al mismo equipo que salió en este cambio #{cambio_actual.id}. '
+                'Si el aliado te lo devolvió y se cancela el negocio, usa el botón "Devolver".'
+            )
+        if existente.cambio_activo:
+            raise ValueError(
+                f'El IMEI "{imei1}" ya tiene un cambio pendiente (#{existente.cambio_activo.id}). '
+                'Resuelve o devuelve ese cambio primero.'
+            )
+        if existente.maneo_activo:
+            raise ValueError(
+                f'El IMEI "{imei1}" está actualmente en Maneo pendiente con {existente.maneo_activo.local_vecino}.'
+            )
+        if existente.soporte_activo:
+            raise ValueError(
+                f'El IMEI "{imei1}" está actualmente en Soporte Técnico ({existente.soporte_activo.estado}).'
+            )
+        if (existente.total_stock or 0) > 0:
+            raise ValueError(
+                f'El IMEI "{imei1}" ya tiene stock registrado en el inventario ({existente.nombre}).'
+            )
+
+        # Reingreso inteligente: reactivar el Product previo (respeta unique(imei) y conserva trazabilidad)
+        existente.nombre = nombre_nuevo
+        existente.tipo_inventario = 'celulares'
+        existente.precio_costo = costo_val
+        existente.precio_minimo = minimo_val
+        existente.precio_sugerido = sugerido_val
+        if marca:
+            existente.marca = marca
+        existente.modelo_celular = modelo
+        existente.estado_celular = 'Usado'
+        if color:
+            existente.color = color
+        if bateria:
+            existente.bateria = bateria
+        if memoria:
+            existente.memoria = memoria
+        if imei2:
+            existente.imei2 = imei2
+        existente.proveedor = f"Cambio con {partner_nombre}"
+        existente.inventario = inventario
+        existente.fecha_creacion = obtener_hora_bogota()
+        existente.observacion = f"{existente.observacion or ''} | {observacion_texto}".strip(' |')
+
+        producto_final = existente
+        es_reingreso = True
+    else:
+        sku_nuevo = f"{sku_prefix}-{obtener_hora_bogota().strftime('%Y%m%d%H%M%S%f')}"
+        producto_final = Product(
+            nombre=nombre_nuevo,
+            sku=sku_nuevo,
+            tipo_inventario='celulares',
+            cantidad_stock=0,
+            precio_costo=costo_val,
+            precio_minimo=minimo_val,
+            precio_sugerido=sugerido_val,
+            imei=imei1,
+            imei2=imei2,
+            marca=marca,
+            modelo_celular=modelo,
+            estado_celular='Usado',
+            color=color or None,
+            bateria=bateria or None,
+            memoria=memoria or None,
+            proveedor=f"Cambio con {partner_nombre}",
+            inventario=inventario,
+            observacion=observacion_texto,
+        )
+        db.session.add(producto_final)
+        db.session.flush()
+        es_reingreso = False
+
+    b_stock = get_or_create_branch_stock(dest_branch_id, producto_final.id, None, for_update=True)
+    stock_anterior = int(b_stock.cantidad or 0)
+    b_stock.cantidad = stock_anterior + 1
+    sync_global_product_stock(producto_final.id, None)
+
+    return producto_final, stock_anterior, int(b_stock.cantidad or 0), es_reingreso
+
 @exchanges_bp.route('/')
 @login_required
 def index():
@@ -128,19 +243,33 @@ def crear_aliado():
     flash(f'Aliado comercial "{nombre}" registrado correctamente.', 'success')
     return redirect(request.referrer or url_for('exchanges_bp.index'))
 
+@exchanges_bp.route('/salida', methods=['POST'], defaults={'product_id': None})
 @exchanges_bp.route('/salida/<int:product_id>', methods=['POST'])
 @login_required
-def registrar_salida_cambio(product_id):
+def registrar_salida_cambio(product_id=None):
     """Envía un celular del inventario hacia el módulo de cambio con un tercero."""
+    fallback_url = (
+        url_for('exchanges_bp.index')
+        if request.form.get('origen_modulo') == 'exchanges' or product_id is None
+        else url_for('celulares_bp.inventario')
+    )
+
+    if product_id is None:
+        product_id = request.form.get('product_id', type=int)
+
+    if not product_id:
+        flash('Debes seleccionar el celular de inventario que deseas dar en cambio.', 'warning')
+        return redirect(fallback_url)
+
     celular = Product.query.get_or_404(product_id)
 
     if celular.tipo_inventario != 'celulares' and not celular.imei:
         flash('Solo se pueden enviar celulares al módulo de cambio.', 'danger')
-        return redirect(url_for('celulares_bp.inventario'))
+        return redirect(fallback_url)
 
     if celular.cantidad_stock <= 0:
         flash(f'El equipo "{celular.nombre}" no tiene unidades en stock para entregar.', 'warning')
-        return redirect(url_for('celulares_bp.inventario'))
+        return redirect(fallback_url)
 
     partner_id = request.form.get('partner_id', type=int)
     asesor_id = request.form.get('asesor_id', type=int)
@@ -156,18 +285,28 @@ def registrar_salida_cambio(product_id):
 
     if not partner_id:
         flash('Debes seleccionar o ingresar la persona/empresa a la que entregas el celular.', 'warning')
-        return redirect(url_for('celulares_bp.inventario'))
+        return redirect(fallback_url)
 
-    # Determinar sede actual del equipo
-    branch_id = current_user.branch_id or (session.get('active_branch_id') or 1)
-    for bs in celular.branch_stocks:
-        if bs.cantidad > 0:
-            branch_id = bs.branch_id
-            break
+    # Determinar sede actual del equipo (para vendedor se exige su propia sucursal)
+    if current_user.rol == 'vendedor' and current_user.branch_id:
+        branch_id = current_user.branch_id
+        bs_vendedor = BranchStock.query.filter_by(branch_id=branch_id, product_id=celular.id).first()
+        if not bs_vendedor or (bs_vendedor.cantidad or 0) <= 0:
+            flash(f'El equipo "{celular.nombre}" no tiene stock disponible en tu sede.', 'danger')
+            return redirect(fallback_url)
+    else:
+        branch_id = current_user.branch_id or (session.get('active_branch_id') or 1)
+        for bs in celular.branch_stocks:
+            if bs.cantidad > 0:
+                branch_id = bs.branch_id
+                break
 
     try:
         # Descontar stock de la sede y sincronizar global
         b_stock = get_or_create_branch_stock(branch_id, celular.id, None, for_update=True)
+        if (b_stock.cantidad or 0) <= 0:
+            flash(f'El equipo "{celular.nombre}" no tiene unidades disponibles en la sede seleccionada.', 'warning')
+            return redirect(fallback_url)
         stock_anterior = b_stock.cantidad
         b_stock.cantidad = max(0, b_stock.cantidad - 1)
         sync_global_product_stock(celular.id, None)
@@ -217,7 +356,7 @@ def registrar_salida_cambio(product_id):
     except Exception as e:
         db.session.rollback()
         flash(f'Error al procesar la salida a cambio: {str(e)}', 'danger')
-        return redirect(url_for('celulares_bp.inventario'))
+        return redirect(fallback_url)
 
 @exchanges_bp.route('/recibir/<int:exchange_id>', methods=['POST'])
 @login_required
@@ -256,12 +395,6 @@ def recibir_celular_cambio(exchange_id):
         flash('El modelo y el IMEI 1 del nuevo celular son obligatorios.', 'warning')
         return redirect(url_for('exchanges_bp.index'))
 
-    # Validar que el nuevo IMEI no exista ya activo
-    existente = Product.query.filter_by(imei=imei1).first()
-    if existente:
-        flash(f'El IMEI "{imei1}" ya está registrado en el sistema con el producto "{existente.nombre}". Verifica los datos.', 'danger')
-        return redirect(url_for('exchanges_bp.index'))
-
     try:
         costo_val = Decimal(costo_str or '0')
         minimo_val = Decimal(minimo_str or '0')
@@ -271,46 +404,40 @@ def recibir_celular_cambio(exchange_id):
         if costo_val == 0 and cambio.costo_salida:
             costo_val = Decimal(str(cambio.costo_salida))
 
-        sku_nuevo = f"CEL-{datetime.now().strftime('%Y%m%d%H%M%S')}"
-        nombre_nuevo = f"Celular {marca} {modelo} {color} {memoria}".strip()
+        partner_nombre = cambio.partner.nombre if cambio.partner else 'Tercero'
+        obs_producto = (
+            f"Ingresado por cambio de mercancía #{cambio.id} "
+            f"(Salió: {cambio.modelo_salida} IMEI: {cambio.imei_salida})"
+        )
 
-        # Crear el nuevo producto en el inventario
-        nuevo_cel = Product(
-            nombre=nombre_nuevo,
-            sku=sku_nuevo,
-            tipo_inventario='celulares',
-            cantidad_stock=0,
-            precio_costo=costo_val,
-            precio_minimo=minimo_val,
-            precio_sugerido=sugerido_val,
-            imei=imei1,
+        nuevo_cel, stock_ant, stock_nuevo, es_reingreso = _crear_o_reingresar_celular_cambio(
+            imei1=imei1,
             imei2=imei2,
             marca=marca,
-            modelo_celular=modelo,
-            estado_celular='Usado',
-            color=color or None,
-            bateria=bateria or None,
-            memoria=memoria or None,
-            proveedor=f"Cambio con {cambio.partner.nombre if cambio.partner else 'Tercero'}",
+            modelo=modelo,
+            color=color,
+            memoria=memoria,
+            bateria=bateria,
             inventario=inventario,
-            observacion=f"Ingresado por cambio de mercancía #{cambio.id} (Salió: {cambio.modelo_salida} IMEI: {cambio.imei_salida})"
+            costo_val=costo_val,
+            minimo_val=minimo_val,
+            sugerido_val=sugerido_val,
+            dest_branch_id=dest_branch_id,
+            partner_nombre=partner_nombre,
+            sku_prefix='CEL',
+            observacion_texto=obs_producto,
+            cambio_actual=cambio,
         )
-        db.session.add(nuevo_cel)
-        db.session.flush()
-
-        # Asignar 1 unidad a la sede seleccionada
-        b_stock = get_or_create_branch_stock(dest_branch_id, nuevo_cel.id, None)
-        b_stock.cantidad = 1
-        sync_global_product_stock(nuevo_cel.id, None)
 
         # Registrar ajuste de stock
+        prefijo_mov = 'Reingreso por Cambio' if es_reingreso else 'Ingreso por Cambio'
         ajuste = StockAdjustment(
             product_id=nuevo_cel.id,
             admin_id=current_user.id,
             branch_id=dest_branch_id,
-            tipo_movimiento=f'Ingreso por Cambio #{cambio.id} ({cambio.partner.nombre if cambio.partner else ""})',
-            stock_anterior=0,
-            stock_nuevo=1
+            tipo_movimiento=f'{prefijo_mov} #{cambio.id} ({partner_nombre})',
+            stock_anterior=stock_ant,
+            stock_nuevo=stock_nuevo
         )
         db.session.add(ajuste)
 
@@ -319,12 +446,12 @@ def recibir_celular_cambio(exchange_id):
         if asesor_id:
             cambio.asesor_id = asesor_id
         cambio.product_entrada_id = nuevo_cel.id
-        cambio.marca_entrada = marca
+        cambio.marca_entrada = marca or nuevo_cel.marca
         cambio.modelo_entrada = modelo
-        cambio.color_entrada = color
-        cambio.memoria_entrada = memoria
+        cambio.color_entrada = color or nuevo_cel.color
+        cambio.memoria_entrada = memoria or nuevo_cel.memoria
         cambio.imei1_entrada = imei1
-        cambio.imei2_entrada = imei2
+        cambio.imei2_entrada = imei2 or nuevo_cel.imei2
         cambio.costo_entrada = costo_val
         cambio.precio_minimo_entrada = minimo_val
         cambio.precio_sugerido_entrada = sugerido_val
@@ -335,15 +462,22 @@ def recibir_celular_cambio(exchange_id):
         AuditLog.registrar(
             action='RECIBIR_CAMBIO_CELULAR',
             user_id=current_user.id,
-            motivo=f'Completado cambio #{cambio.id}. Ingresó {nombre_nuevo} (IMEI {imei1})',
+            motivo=f'Completado cambio #{cambio.id}. {"Reingresó" if es_reingreso else "Ingresó"} {nuevo_cel.nombre} (IMEI {imei1})',
             target_id=cambio.id,
             target_type='DEVICE_EXCHANGE'
         )
 
         db.session.commit()
-        flash(f'¡Cambio completado con éxito! Se ingresó el nuevo celular "{nombre_nuevo}" al inventario.', 'success')
+        if es_reingreso:
+            flash(f'¡Cambio completado! Se reingresó al inventario el equipo previo "{nuevo_cel.nombre}" (IMEI {imei1}).', 'success')
+        else:
+            flash(f'¡Cambio completado con éxito! Se ingresó el nuevo celular "{nuevo_cel.nombre}" al inventario.', 'success')
         return redirect(url_for('exchanges_bp.index'))
 
+    except ValueError as ve:
+        db.session.rollback()
+        flash(str(ve), 'danger')
+        return redirect(url_for('exchanges_bp.index'))
     except Exception as e:
         db.session.rollback()
         flash(f'Error al registrar el equipo recibido: {str(e)}', 'danger')
@@ -447,11 +581,6 @@ def registrar_entrada_cambio():
         flash('El modelo y el IMEI 1 del celular recibido son obligatorios.', 'warning')
         return redirect(url_for('exchanges_bp.index'))
 
-    existente = Product.query.filter_by(imei=imei1).first()
-    if existente and existente.cantidad_stock > 0:
-        flash(f'El IMEI "{imei1}" ya está activo en inventario ({existente.nombre}).', 'danger')
-        return redirect(url_for('exchanges_bp.index'))
-
     try:
         costo_val = Decimal(costo_str or '0')
         minimo_val = Decimal(minimo_str or '0')
@@ -460,35 +589,23 @@ def registrar_entrada_cambio():
         partner_obj = ExchangePartner.query.get(partner_id)
         partner_nombre = partner_obj.nombre if partner_obj else 'Aliado Externo'
 
-        sku_nuevo = f"CAM-{datetime.now().strftime('%Y%m%d%H%M%S')}"
-        nombre_nuevo = f"Celular {marca} {modelo} {color} {memoria}".strip()
-
-        nuevo_cel = Product(
-            nombre=nombre_nuevo,
-            sku=sku_nuevo,
-            tipo_inventario='celulares',
-            cantidad_stock=0,
-            precio_costo=costo_val,
-            precio_minimo=minimo_val,
-            precio_sugerido=sugerido_val,
-            imei=imei1,
+        nuevo_cel, stock_ant, stock_nuevo, es_reingreso = _crear_o_reingresar_celular_cambio(
+            imei1=imei1,
             imei2=imei2,
             marca=marca,
-            modelo_celular=modelo,
-            estado_celular='Usado',
-            color=color or None,
-            bateria=bateria or None,
-            memoria=memoria or None,
-            proveedor=f"Cambio con {partner_nombre}",
+            modelo=modelo,
+            color=color,
+            memoria=memoria,
+            bateria=bateria,
             inventario=inventario,
-            observacion=f"Ingresado por cambio (Pendiente por entregar equipo nuestro a {partner_nombre})."
+            costo_val=costo_val,
+            minimo_val=minimo_val,
+            sugerido_val=sugerido_val,
+            dest_branch_id=dest_branch_id,
+            partner_nombre=partner_nombre,
+            sku_prefix='CAM',
+            observacion_texto=f"Ingresado por cambio (Pendiente por entregar equipo nuestro a {partner_nombre}).",
         )
-        db.session.add(nuevo_cel)
-        db.session.flush()
-
-        b_stock = get_or_create_branch_stock(dest_branch_id, nuevo_cel.id, None)
-        b_stock.cantidad = 1
-        sync_global_product_stock(nuevo_cel.id, None)
 
         cambio = DeviceExchange(
             partner_id=partner_id,
@@ -500,12 +617,12 @@ def registrar_entrada_cambio():
             modelo_salida=None,
             costo_salida=Decimal('0.00'),
             product_entrada_id=nuevo_cel.id,
-            marca_entrada=marca,
+            marca_entrada=marca or nuevo_cel.marca,
             modelo_entrada=modelo,
-            color_entrada=color,
-            memoria_entrada=memoria,
+            color_entrada=color or nuevo_cel.color,
+            memoria_entrada=memoria or nuevo_cel.memoria,
             imei1_entrada=imei1,
-            imei2_entrada=imei2,
+            imei2_entrada=imei2 or nuevo_cel.imei2,
             costo_entrada=costo_val,
             precio_minimo_entrada=minimo_val,
             precio_sugerido_entrada=sugerido_val,
@@ -517,28 +634,36 @@ def registrar_entrada_cambio():
         db.session.add(cambio)
         db.session.flush()
 
+        prefijo_mov = 'Reingreso por Cambio' if es_reingreso else 'Entrada por Cambio'
         ajuste = StockAdjustment(
             product_id=nuevo_cel.id,
             admin_id=current_user.id,
             branch_id=dest_branch_id,
-            tipo_movimiento=f'Entrada por Cambio #{cambio.id} (Pendiente entrega a {partner_nombre})',
-            stock_anterior=0,
-            stock_nuevo=1
+            tipo_movimiento=f'{prefijo_mov} #{cambio.id} (Pendiente entrega a {partner_nombre})',
+            stock_anterior=stock_ant,
+            stock_nuevo=stock_nuevo
         )
         db.session.add(ajuste)
 
         AuditLog.registrar(
             action='ENTRADA_CAMBIO_CELULAR',
             user_id=current_user.id,
-            motivo=f'Recibido celular {nombre_nuevo} (IMEI {imei1}) de {partner_nombre}, quedando pendiente entregar equipo nuestro.',
+            motivo=f'{"Reingresado" if es_reingreso else "Recibido"} celular {nuevo_cel.nombre} (IMEI {imei1}) de {partner_nombre}, quedando pendiente entregar equipo nuestro.',
             target_id=cambio.id,
             target_type='DEVICE_EXCHANGE'
         )
 
         db.session.commit()
-        flash(f'Celular "{nombre_nuevo}" ingresado al inventario. El cambio #{cambio.id} quedó PENDIENTE por entregar tu equipo a "{partner_nombre}".', 'success')
+        if es_reingreso:
+            flash(f'Equipo previo "{nuevo_cel.nombre}" (IMEI {imei1}) reingresado al inventario. El cambio #{cambio.id} quedó PENDIENTE por entregar tu equipo a "{partner_nombre}".', 'success')
+        else:
+            flash(f'Celular "{nuevo_cel.nombre}" ingresado al inventario. El cambio #{cambio.id} quedó PENDIENTE por entregar tu equipo a "{partner_nombre}".', 'success')
         return redirect(url_for('exchanges_bp.index'))
 
+    except ValueError as ve:
+        db.session.rollback()
+        flash(str(ve), 'danger')
+        return redirect(url_for('exchanges_bp.index'))
     except Exception as e:
         db.session.rollback()
         flash(f'Error al registrar entrada de cambio: {str(e)}', 'danger')
