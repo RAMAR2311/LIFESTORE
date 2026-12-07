@@ -1550,32 +1550,47 @@ def venta():
             
     return render_template('celulares/venta.html', celulares=celulares_disponibles)
 
+def _es_celular_historial(prod):
+    """Retorna True si el producto es celular propio o celular externo (excluye accesorios externos)."""
+    if not prod:
+        return False
+    if prod.tipo_inventario == 'celulares':
+        return True
+    if prod.tipo_inventario == 'externos' and not str(prod.sku or '').startswith('EXTACC-'):
+        return True
+    return False
+
+
 @celulares_bp.route('/ventas/historial')
 @login_required
 def historial_ventas():
     from sqlalchemy.orm import joinedload
+    from sqlalchemy import and_
     filtro_inventario = request.args.get('inventario', '').strip()
     filtro_metodo = request.args.get('metodo_pago', '').strip().lower()
     q_cliente = request.args.get('q', '').strip()
-    
+
+    es_celular_sql = or_(
+        Product.tipo_inventario == 'celulares',
+        and_(Product.tipo_inventario == 'externos', ~Product.sku.like('EXTACC-%'))
+    )
+
     # Obtener opciones únicas de inventario para el filtro
     inventarios_disponibles = db.session.query(Product.inventario).filter(
-        Product.tipo_inventario == 'celulares',
+        es_celular_sql,
         Product.inventario != None,
         Product.inventario != ''
     ).distinct().all()
     inventarios_disponibles = [inv[0] for inv in inventarios_disponibles if inv[0]]
 
-    # Obtener las ventas donde haya al menos un detalle de un producto tipo 'celulares'
+    # Obtener las ventas donde haya al menos un detalle de celular (propio o externo de proveedor)
     query = Sale.query.options(
         joinedload(Sale.cliente),
         joinedload(Sale.vendedor),
         joinedload(Sale.pagos),
         joinedload(Sale.branch),
         joinedload(Sale.detalles).joinedload(SaleDetail.producto)
-    ).join(SaleDetail).join(Product).filter(
-        Product.tipo_inventario == 'celulares'
-    )
+    ).join(SaleDetail).join(Product).filter(es_celular_sql)
 
     if current_user.rol in ['admin', 'coordinador'] and session.get('active_branch_id'):
         query = query.filter(Sale.branch_id == int(session['active_branch_id']))
@@ -1620,7 +1635,7 @@ def historial_ventas():
         cli_tel = cli_obj.telefono if (cli_obj and cli_obj.telefono) else 'N/A'
         sede_nom = v.branch.nombre if v.branch else (v.sucursal or 'Principal')
 
-        detalles_cel = [d for d in v.detalles if d.producto and d.producto.tipo_inventario == 'celulares']
+        detalles_cel = [d for d in v.detalles if _es_celular_historial(d.producto)]
         for d in detalles_cel:
             if d.id in vistos_detalle:
                 continue
@@ -1628,9 +1643,16 @@ def historial_ventas():
 
             if q_cliente:
                 q_low = q_cliente.lower()
-                texto_busq = f"{v.id} {v.numero_factura or ''} {cli_nombre} {cli_doc} {cli_tel} {d.producto.nombre} {d.producto.imei or ''} {v.vendedor.nombre if v.vendedor else ''}".lower()
+                texto_busq = f"{v.id} {v.numero_factura or ''} {cli_nombre} {cli_doc} {cli_tel} {d.producto.nombre} {d.producto.imei or ''} {d.producto.proveedor or ''} {v.vendedor.nombre if v.vendedor else ''}".lower()
                 if q_low not in texto_busq:
                     continue
+
+            inv_label = d.producto.inventario
+            if not inv_label:
+                if d.producto.tipo_inventario == 'externos':
+                    inv_label = f"Externo ({d.producto.proveedor})" if d.producto.proveedor else 'Externo'
+                else:
+                    inv_label = 'N/A'
 
             datos_historial.append({
                 'id_detalle': d.id,
@@ -1643,7 +1665,7 @@ def historial_ventas():
                 'cliente_documento': cli_doc,
                 'cliente_telefono': cli_tel,
                 'celular': f"{d.producto.nombre} (IMEI: {d.producto.imei or 'N/A'})",
-                'inventario': d.producto.inventario or 'N/A',
+                'inventario': inv_label,
                 'precio_venta': d.precio_venta_final,
                 'metodo_pago': v.metodo_pago_display,
                 'pagos_detalle': [f"{p.metodo_pago_cliente}: ${float(p.monto or 0):,.0f}".replace(',', '.') for p in (v.pagos or [])],
