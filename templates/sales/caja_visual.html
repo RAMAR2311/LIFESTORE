@@ -111,6 +111,54 @@
         color: #CBD5E1 !important;
         border-color: rgba(255, 255, 255, 0.2) !important;
     }
+
+    /* Responsividad optimizada para Computador, Tablet/iPad y Celular */
+    .pos-products-grid {
+        max-height: none;
+        -webkit-overflow-scrolling: touch;
+    }
+    .pos-cart-items-scroll {
+        max-height: none;
+        -webkit-overflow-scrolling: touch;
+    }
+    @media (min-width: 992px) {
+        .pos-products-grid {
+            max-height: calc(100vh - 235px);
+        }
+        .pos-cart {
+            position: sticky;
+            top: 90px;
+            max-height: calc(100vh - 106px);
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+        .pos-cart-items-scroll {
+            max-height: 40vh;
+        }
+    }
+    .pos-cart-qty-btn {
+        min-width: 32px;
+        min-height: 36px;
+        touch-action: manipulation;
+    }
+    .pos-cart-qty-input,
+    .pos-cart-price-input {
+        min-height: 36px;
+        touch-action: manipulation;
+    }
+    @media (max-width: 1199.98px), (pointer: coarse) {
+        .pos-cart-qty-input,
+        .pos-cart-price-input,
+        .pos-select,
+        .pos-input {
+            font-size: 16px !important;
+            min-height: 40px;
+        }
+        .pos-cart-qty-btn {
+            min-width: 36px;
+            min-height: 40px;
+        }
+    }
 </style>
 <div class="row h-100 g-4">
     <!-- Panel Izquierdo: Catálogo de Productos -->
@@ -194,7 +242,7 @@
         </div>
 
         <!-- Grilla de productos -->
-        <div class="row g-3 overflow-auto pb-4" id="productsGrid" style="max-height: calc(100vh - 250px);">
+        <div class="row g-3 overflow-auto pb-4 pos-products-grid" id="productsGrid">
             {% for p in productos %}
             {% set total_stock = p.stock_local if p.stock_local is defined else p.cantidad_stock %}
             {% set vars_data = [] %}
@@ -307,7 +355,7 @@
 
     <!-- Panel Derecho: Carrito -->
     <div class="col-lg-4">
-        <div class="card card-custom checkout-panel pos-cart p-3 p-xl-4 position-sticky" style="top: 100px; height: 100%;">
+        <div class="card card-custom checkout-panel pos-cart p-3 p-xl-4">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h5 class="fw-bold m-0 text-brand-black"><i class="fa-solid fa-cart-shopping text-brand-pink me-2"></i> Balance</h5>
                 <span class="badge rounded-pill bg-dark border border-secondary text-light px-3" id="total_items">0 items</span>
@@ -319,7 +367,7 @@
             </button>
             {% endif %}
             
-            <div class="card-body p-0 overflow-auto mb-3" style="max-height: 40vh;" id="cartContainer">
+            <div class="card-body p-0 overflow-auto mb-3 pos-cart-items-scroll" id="cartContainer">
                 <ul class="list-group list-group-flush" id="cart_body">
                     <!-- Javascript inyectará items aquí -->
                     <li class="cart-empty-box my-2" id="empty_cart_msg">
@@ -1039,6 +1087,14 @@
 
 <script>
     const csrf_token = "{{ csrf_token() }}";
+    function getActiveCsrfToken() {
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        return (meta && meta.getAttribute('content')) ? meta.getAttribute('content') : csrf_token;
+    }
+    function formatearMilesSinSigno(n) {
+        const val = Math.max(0, Math.round(Number(n) || 0));
+        return val.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
     let carrito = [];
     let activeProductData = null;
     let activeVariantsData = null;
@@ -1114,7 +1170,7 @@
             const resp = await fetch('{{ url_for("sales_bp.upload_comprobante_abono") }}', {
                 method: 'POST',
                 headers: {
-                    'X-CSRFToken': csrf_token
+                    'X-CSRFToken': getActiveCsrfToken()
                 },
                 body: formData
             });
@@ -1151,7 +1207,7 @@
             const resp = await fetch('{{ url_for("sales_bp.upload_comprobante_abono") }}', {
                 method: 'POST',
                 headers: {
-                    'X-CSRFToken': csrf_token
+                    'X-CSRFToken': getActiveCsrfToken()
                 },
                 body: formData
             });
@@ -1181,7 +1237,8 @@
 
     function formatoCOP(valor) {
         const num = Math.round(Number(valor) || 0);
-        return '$' + num.toLocaleString('es-CO');
+        const sign = num < 0 ? '-' : '';
+        return sign + '$' + formatearMilesSinSigno(Math.abs(num));
     }
 
     let categoriaActivaCaja = 'equipos';
@@ -1495,8 +1552,86 @@
         renderCart();
     }
 
+    function sincronizarInputsCarritoDesdeDOM() {
+        document.querySelectorAll('.pos-cart-price-input').forEach(inp => {
+            const idx = parseInt(inp.dataset.cartIndex, 10);
+            if (!isNaN(idx) && carrito[idx] && !carrito[idx].es_obsequio) {
+                const raw = String(inp.value || '').replace(/\D/g, '');
+                carrito[idx].precio_final = raw !== '' ? parseInt(raw, 10) : 0;
+            }
+        });
+        document.querySelectorAll('.pos-cart-qty-input').forEach(inp => {
+            const idx = parseInt(inp.dataset.cartIndex, 10);
+            if (!isNaN(idx) && carrito[idx]) {
+                let q = parseInt(String(inp.value || '').replace(/\D/g, ''), 10);
+                if (isNaN(q) || q < 1) q = 1;
+                if (q > carrito[idx].max_stock) q = carrito[idx].max_stock;
+                carrito[idx].cantidad = q;
+            }
+        });
+    }
+
+    function recalcularTotalesCarritoUI() {
+        const totalAmountEl = document.getElementById('total_amount');
+        const subtotalAmountEl = document.getElementById('subtotal_amount');
+        const totalItemsEl = document.getElementById('total_items');
+
+        let granTotal = 0;
+        let totalItems = 0;
+        carrito.forEach((item, index) => {
+            const sub = (Number(item.cantidad) || 0) * (Number(item.precio_final) || 0);
+            granTotal += sub;
+            totalItems += (Number(item.cantidad) || 0);
+            const subEl = document.querySelector(`.cart-item-subtotal[data-cart-index="${index}"]`);
+            if (subEl) {
+                subEl.textContent = (item.cantidad > 1) ? `Subtotal: ${formatoCOP(sub)}` : '';
+            }
+        });
+
+        const valorRetomaTotal = retomasLista.reduce((sum, r) => sum + (parseFloat(r.valor_retoma) || 0), 0);
+        if (subtotalAmountEl) subtotalAmountEl.innerText = formatoCOP(granTotal);
+        if (totalAmountEl) totalAmountEl.innerText = formatoCOP(Math.max(0, granTotal - valorRetomaTotal));
+        if (totalItemsEl) totalItemsEl.innerText = `${totalItems} items`;
+
+        const mixtoChk = document.getElementById('toggle_pago_mixto');
+        if (mixtoChk && mixtoChk.checked) {
+            actualizarSaldoRestante();
+        }
+    }
+
+    function cambiarCantidadCarrito(index, delta) {
+        const item = carrito[index];
+        if (!item) return;
+        let val = (parseInt(item.cantidad, 10) || 1) + delta;
+        if (val < 1) val = 1;
+        if (val > item.max_stock) {
+            alert('Stock insuficiente.');
+            val = item.max_stock;
+        }
+        item.cantidad = val;
+        renderCart();
+    }
+
+    function previewCartItemQty(index, inputEl) {
+        const item = carrito[index];
+        if (!item || !inputEl) return;
+        const raw = String(inputEl.value || '').replace(/\D/g, '');
+        if (raw === '') {
+            inputEl.value = '';
+            return;
+        }
+        let val = parseInt(raw, 10);
+        if (isNaN(val) || val < 1) val = 1;
+        if (val > item.max_stock) {
+            val = item.max_stock;
+        }
+        inputEl.value = String(val);
+        item.cantidad = val;
+        recalcularTotalesCarritoUI();
+    }
+
     function updateCartItem(index, qty) {
-        let val = parseInt(qty);
+        let val = parseInt(String(qty || '').replace(/\D/g, ''), 10);
         if (isNaN(val) || val < 1) val = 1;
         if (val > carrito[index].max_stock) {
             alert('Stock insuficiente.');
@@ -1506,27 +1641,46 @@
         renderCart();
     }
 
+    function previewCartItemPrice(index, inputEl) {
+        const item = carrito[index];
+        if (!item || !inputEl) return;
+        const raw = String(inputEl.value || '').replace(/\D/g, '');
+        const val = raw !== '' ? parseInt(raw, 10) : 0;
+        inputEl.value = raw !== '' ? formatearMilesSinSigno(val) : '';
+        item.precio_final = val;
+        recalcularTotalesCarritoUI();
+    }
+
     function updateCartItemPrice(index, newPrice) {
-        let val = parseFloat(String(newPrice).replace(/\D/g, ''));
+        let val = parseFloat(String(newPrice || '').replace(/\D/g, ''));
         if (isNaN(val) || val < 0) val = 0;
         let item = carrito[index];
         if (!item) return;
 
         item.precio_final = val;
+        const inp = document.querySelector(`.pos-cart-price-input[data-cart-index="${index}"]`);
+        if (inp) {
+            inp.value = formatearMilesSinSigno(val);
+        }
 
-        // Si no es admin y el nuevo precio es menor al precio mínimo (y no es obsequio)
-        if (!ES_ADMIN_VENTA && !item.es_obsequio && item.precio_minimo && val < item.precio_minimo) {
+        // Si no es admin y el nuevo precio es menor al precio mínimo (y es producto de catálogo, no obsequio/servicio)
+        if (!ES_ADMIN_VENTA && !item.es_obsequio && !item.es_servicio && item.product_id && item.precio_minimo && val < item.precio_minimo) {
             item.estado_aprobacion = 'pendiente';
             item.motivo_rechazo = null;
             renderCart();
             solicitarAprobacionPrecioCaja(index, item);
         } else {
+            const teniaBadgeAprobacion = Boolean(item.estado_aprobacion);
             item.estado_aprobacion = null;
             if (pollingAprobacionesCaja[index]) {
                 clearInterval(pollingAprobacionesCaja[index]);
                 delete pollingAprobacionesCaja[index];
             }
-            renderCart();
+            if (teniaBadgeAprobacion) {
+                renderCart();
+            } else {
+                recalcularTotalesCarritoUI();
+            }
         }
     }
 
@@ -1536,7 +1690,7 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRFToken': csrf_token
+                    'X-CSRFToken': getActiveCsrfToken()
                 },
                 body: JSON.stringify({
                     product_id: item.product_id,
@@ -1780,15 +1934,19 @@
                         </button>
                     </div>
                 </div>
-                <div class="d-flex justify-content-between align-items-center mt-2 gap-2">
-                    <div class="input-group input-group-sm" style="width: 88px; flex-shrink: 0;">
-                        <span class="input-group-text pos-input border-0 px-2" style="font-size: 0.72rem;">Cant</span>
-                        <input type="number" class="form-control pos-input text-center fw-bold border-0 px-1" style="font-size: 0.85rem;" value="${item.cantidad}" onchange="updateCartItem(${index}, this.value)">
+                <div class="d-flex justify-content-between align-items-center mt-2 gap-2 flex-wrap">
+                    <div class="input-group input-group-sm" style="width: 118px; flex-shrink: 0;">
+                        <button type="button" class="btn btn-outline-secondary pos-input pos-cart-qty-btn px-2 fw-bold" onclick="cambiarCantidadCarrito(${index}, -1)" aria-label="Disminuir cantidad">−</button>
+                        <input type="text" inputmode="numeric" class="form-control pos-input text-center fw-bold border-0 px-1 pos-cart-qty-input" data-cart-index="${index}" style="font-size: 0.88rem;" value="${item.cantidad}" oninput="previewCartItemQty(${index}, this)" onchange="updateCartItem(${index}, this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}">
+                        <button type="button" class="btn btn-outline-secondary pos-input pos-cart-qty-btn px-2 fw-bold" onclick="cambiarCantidadCarrito(${index}, 1)" aria-label="Aumentar cantidad">+</button>
                     </div>
-                    <div class="input-group input-group-sm flex-grow-1" style="min-width: 130px;">
-                        <span class="input-group-text pos-input border-0 px-2" style="font-size: 0.75rem;">$</span>
-                        <input type="text" inputmode="numeric" class="form-control pos-input text-end fw-bold border-0 px-2 text-brand-black format-price-ext" style="font-size: 0.86rem;" value="${Math.round(item.precio_final).toLocaleString('es-CO')}" onchange="updateCartItemPrice(${index}, this.value)" ${precioInputState}>
+                    <div class="input-group input-group-sm flex-grow-1" style="min-width: 135px;">
+                        <span class="input-group-text pos-input border-0 px-2" style="font-size: 0.8rem;">$</span>
+                        <input type="text" inputmode="numeric" class="form-control pos-input text-end fw-bold border-0 px-2 text-brand-black pos-cart-price-input" data-cart-index="${index}" style="font-size: 0.9rem;" value="${formatearMilesSinSigno(item.precio_final)}" oninput="previewCartItemPrice(${index}, this)" onchange="updateCartItemPrice(${index}, this.value)" onfocus="this.select()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}" ${precioInputState}>
                     </div>
+                </div>
+                <div class="text-end mt-1">
+                    <small class="text-muted fw-semibold cart-item-subtotal" data-cart-index="${index}" style="font-size: 0.74rem;">${item.cantidad > 1 ? 'Subtotal: ' + formatoCOP(subtotal) : ''}</small>
                 </div>
             `;
             tbody.appendChild(li);
@@ -2160,6 +2318,8 @@
     }
 
     document.getElementById('btn_process_sale').addEventListener('click', async function() {
+        sincronizarInputsCarritoDesdeDOM();
+        recalcularTotalesCarritoUI();
         if (carrito.length === 0) {
             return alert('El carrito está vacío.');
         }
@@ -2908,6 +3068,8 @@ function eliminarRetomaActual() {
     }
 
     async function procesarPagoGlobal(datosCliente = null) {
+        sincronizarInputsCarritoDesdeDOM();
+        recalcularTotalesCarritoUI();
         const canalVentaSelect = document.getElementById('canal_venta');
         const canalVentaVal = canalVentaSelect ? canalVentaSelect.value : '';
         if (!validarCanalVenta()) {
@@ -2961,7 +3123,7 @@ function eliminarRetomaActual() {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRFToken': csrf_token
+                    'X-CSRFToken': getActiveCsrfToken()
                 },
                 body: JSON.stringify(payload)
             });
@@ -3098,7 +3260,7 @@ function eliminarRetomaActual() {
         if (e.target.classList.contains('format-price-ext')) {
             let value = e.target.value.replace(/\D/g, '');
             if (value !== '') {
-                e.target.value = parseInt(value, 10).toLocaleString('es-CO');
+                e.target.value = formatearMilesSinSigno(parseInt(value, 10));
             } else {
                 e.target.value = '';
             }

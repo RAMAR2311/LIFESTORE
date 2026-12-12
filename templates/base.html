@@ -2551,9 +2551,13 @@
         // Registro del Service Worker para soporte PWA (solo en HTTPS o localhost para evitar errores en servidores HTTP)
         if ('serviceWorker' in navigator && (window.isSecureContext || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js')
+                navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
                     .then(registration => {
                         console.log('ServiceWorker registrado con éxito con el scope:', registration.scope);
+                        registration.update().catch(() => {});
+                        document.addEventListener('visibilitychange', () => {
+                            if (!document.hidden) registration.update().catch(() => {});
+                        });
                     })
                     .catch(error => {
                         console.log('Fallo el registro del ServiceWorker:', error);
