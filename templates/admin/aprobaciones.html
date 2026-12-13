@@ -15,8 +15,14 @@
 <div class="row g-4 mb-5">
     <div class="col-md-12">
         <div class="card card-custom p-0 overflow-hidden h-100 table-custom">
-            <div class="bg-light p-4 border-bottom">
-                 <h5 class="fw-bold text-brand-black m-0 mt-2">Historial de Solicitudes</h5>
+            <div class="bg-light p-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h5 class="fw-bold text-brand-black m-0">Historial de Solicitudes</h5>
+                    <small class="text-muted">Se actualiza automáticamente cuando llegan o cambian solicitudes pendientes.</small>
+                </div>
+                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" onclick="window.location.reload()">
+                    <i class="fa-solid fa-rotate me-1"></i> Actualizar
+                </button>
             </div>
             <div class="table-responsive p-0">
                 <table class="table table-hover align-middle m-0">
@@ -59,10 +65,10 @@
                             <td class="text-center">
                                 {% if a.estado == 'pendiente' %}
                                 <div class="d-flex justify-content-center gap-2">
-                                    <button class="btn btn-sm btn-success rounded-circle shadow-sm" onclick="aprobarDesdeTabla({{ a.id }})" title="Aprobar">
+                                    <button type="button" class="btn btn-sm btn-success rounded-circle shadow-sm" data-id="{{ a.id }}" data-precio="{{ a.precio_solicitado|cop }}" data-prod="{{ a.product.nombre if a.product else 'Producto' }}" onclick="abrirModalAprobarTabla(this)" title="Aprobar">
                                         <i class="fa-solid fa-check"></i>
                                     </button>
-                                    <button class="btn btn-sm btn-danger rounded-circle shadow-sm" onclick="rechazarDesdeTabla({{ a.id }})" title="Rechazar">
+                                    <button type="button" class="btn btn-sm btn-danger rounded-circle shadow-sm" data-id="{{ a.id }}" data-prod="{{ a.product.nombre if a.product else 'Producto' }}" onclick="abrirModalRechazarTabla(this)" title="Rechazar">
                                         <i class="fa-solid fa-xmark"></i>
                                     </button>
                                 </div>
@@ -73,7 +79,7 @@
                         </tr>
                         {% else %}
                         <tr>
-                            <td colspan="7" class="text-center py-5 text-muted">
+                            <td colspan="8" class="text-center py-5 text-muted">
                                 <i class="fa-solid fa-tags fs-1 mb-3 opacity-25"></i>
                                 <p class="mb-0">No hay solicitudes de aprobación registradas.</p>
                             </td>
@@ -116,46 +122,139 @@
     </div>
 </div>
 
+<!-- Modales táctiles iPad/Móvil/PC para Aprobar / Rechazar (sin window.prompt) -->
+<div class="modal fade" id="modalAprobarTabla" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-success text-white border-0">
+                <h6 class="modal-title fw-bold"><i class="fa-solid fa-check me-2"></i>Aprobar Descuento</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3">
+                <p class="small fw-bold mb-2" id="modalAprobarProdNombre"></p>
+                <label class="form-label small fw-bold text-muted" for="modalAprobarPrecioInput">Precio a autorizar ($):</label>
+                <input type="text" inputmode="numeric" id="modalAprobarPrecioInput" class="form-control fw-bold text-end pos-input" oninput="this.value = (this.value.replace(/\D/g, '') ? parseInt(this.value.replace(/\D/g, ''), 10).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '')">
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-sm btn-light rounded-pill px-3" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-sm btn-success rounded-pill px-4 fw-bold" id="btnConfirmarAprobarTabla" onclick="confirmarAprobarDesdeTabla()">Confirmar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalRechazarTabla" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header bg-danger text-white border-0">
+                <h6 class="modal-title fw-bold"><i class="fa-solid fa-xmark me-2"></i>Rechazar Descuento</h6>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-3">
+                <p class="small fw-bold mb-2" id="modalRechazarProdNombre"></p>
+                <label class="form-label small fw-bold text-muted" for="modalRechazarMotivoInput">Motivo del rechazo (opcional):</label>
+                <input type="text" id="modalRechazarMotivoInput" class="form-control pos-input" placeholder="Ej: Precio por debajo de costo">
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-sm btn-light rounded-pill px-3" data-bs-dismiss="modal">Cancelar</button>
+                <button type="button" class="btn btn-sm btn-danger rounded-pill px-4 fw-bold" id="btnConfirmarRechazarTabla" onclick="confirmarRechazarDesdeTabla()">Rechazar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
-    async function aprobarDesdeTabla(id) {
-        if(!confirm('¿Estás seguro de aprobar este descuento?')) return;
+    let aprobacionTablaActualId = null;
+
+    function abrirModalAprobarTabla(btn) {
+        aprobacionTablaActualId = Number(btn.dataset.id);
+        document.getElementById('modalAprobarProdNombre').textContent = btn.dataset.prod || '';
+        document.getElementById('modalAprobarPrecioInput').value = btn.dataset.precio || '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalAprobarTabla')).show();
+    }
+
+    function abrirModalRechazarTabla(btn) {
+        aprobacionTablaActualId = Number(btn.dataset.id);
+        document.getElementById('modalRechazarProdNombre').textContent = btn.dataset.prod || '';
+        document.getElementById('modalRechazarMotivoInput').value = '';
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalRechazarTabla')).show();
+    }
+
+    async function enviarAccionAprobacionTabla(url, payload) {
+        const doPost = () => fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': window.getCsrfToken ? window.getCsrfToken() : ''
+            },
+            body: JSON.stringify(payload || {})
+        });
+        let res = await doPost();
+        let data = await res.json().catch(() => ({}));
+        if (res.status === 400 && data && data.csrf_token && window.applyCsrfToken) {
+            window.applyCsrfToken(data.csrf_token);
+            res = await doPost();
+            data = await res.json().catch(() => ({}));
+        }
+        return { res, data };
+    }
+
+    async function confirmarAprobarDesdeTabla() {
+        if (!aprobacionTablaActualId) return;
+        const btn = document.getElementById('btnConfirmarAprobarTabla');
+        const rawPrecio = (document.getElementById('modalAprobarPrecioInput').value || '').replace(/\D/g, '');
+        if (!rawPrecio || Number(rawPrecio) <= 0) {
+            alert('Ingresa un precio válido.');
+            return;
+        }
+        btn.disabled = true;
         try {
-            const res = await fetch(`/api/aprobaciones/${id}/aprobar`, {
-                method: 'POST',
-                headers: { 'X-CSRFToken': '{{ csrf_token() }}' }
-            });
-            const data = await res.json();
-            if(data.success) {
+            const { res, data } = await enviarAccionAprobacionTabla(`/api/aprobaciones/${aprobacionTablaActualId}/aprobar`, { precio_aprobado: rawPrecio });
+            if (res.ok && data.success) {
                 window.location.reload();
             } else {
                 alert(data.error || 'Error al aprobar');
             }
-        } catch(e) {
+        } catch (e) {
             alert('Error de red');
+        } finally {
+            btn.disabled = false;
         }
     }
 
-    async function rechazarDesdeTabla(id) {
-        const motivo = prompt('¿Motivo del rechazo? (Opcional)');
-        if(motivo === null) return; // Canceló el prompt
+    async function confirmarRechazarDesdeTabla() {
+        if (!aprobacionTablaActualId) return;
+        const btn = document.getElementById('btnConfirmarRechazarTabla');
+        const motivo = (document.getElementById('modalRechazarMotivoInput').value || '').trim() || 'Precio no autorizado.';
+        btn.disabled = true;
         try {
-            const res = await fetch(`/api/aprobaciones/${id}/rechazar`, {
-                method: 'POST',
-                headers: { 
-                    'X-CSRFToken': '{{ csrf_token() }}',
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ motivo: motivo })
-            });
-            const data = await res.json();
-            if(data.success) {
+            const { res, data } = await enviarAccionAprobacionTabla(`/api/aprobaciones/${aprobacionTablaActualId}/rechazar`, { motivo });
+            if (res.ok && data.success) {
                 window.location.reload();
             } else {
                 alert(data.error || 'Error al rechazar');
             }
-        } catch(e) {
+        } catch (e) {
             alert('Error de red');
+        } finally {
+            btn.disabled = false;
         }
     }
+
+    // Auto-refrescar la lista cada 8 segundos si no hay un modal abierto
+    setInterval(async () => {
+        if (document.hidden || document.querySelector('.modal.show')) return;
+        try {
+            const r = await fetch('/api/aprobaciones/pendientes?_t=' + Date.now(), { credentials: 'same-origin', cache: 'no-store' });
+            if (!r.ok) return;
+            const d = await r.json();
+            const pendientesEnPantalla = document.querySelectorAll('button[onclick="abrirModalAprobarTabla(this)"]').length;
+            if ((d.total || 0) !== pendientesEnPantalla) {
+                window.location.reload();
+            }
+        } catch (_) {}
+    }, 8000);
 </script>
 {% endblock %}

@@ -14,7 +14,7 @@
 </div>
 
 <!-- Pestañas de Navegación -->
-<ul class="nav nav-pills mb-4 p-1 bg-white rounded-pill shadow-sm border d-inline-flex" id="transfersTabs">
+<ul class="nav nav-pills mb-4 p-1 bg-white rounded-pill shadow-sm border d-inline-flex flex-wrap gap-1" id="transfersTabs">
     <li class="nav-item">
         <a class="nav-link rounded-pill px-4 fw-semibold {% if tab == 'pendientes' %}active bg-dark text-white{% else %}text-muted{% endif %}" href="{{ url_for('transfers_bp.index', tab='pendientes') }}">
             <i class="fa-solid fa-inbox me-2"></i>Pendientes por Recibir
@@ -141,9 +141,9 @@
 
                 <!-- Modal Aceptar Traslado con Custodia y Novedades -->
                 <div class="modal fade" id="modalAccept{{ t.id }}" tabindex="-1" aria-hidden="true">
-                    <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
                         <div class="modal-content border-0 shadow">
-                            <form method="POST" action="{{ url_for('transfers_bp.accept', id=t.id) }}">
+                            <form method="POST" action="{{ url_for('transfers_bp.accept', id=t.id) }}" onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.dataset.submitting='true'; b.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\'></span> Cargando...';}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                                 <div class="modal-header bg-success text-white border-0">
                                     <h5 class="modal-title fw-bold"><i class="fa-solid fa-clipboard-check me-2"></i>Verificar y Recibir Traslado #{{ t.id }}</h5>
@@ -176,9 +176,9 @@
 
                 <!-- Modal Rechazar Traslado -->
                 <div class="modal fade" id="modalReject{{ t.id }}" tabindex="-1" aria-hidden="true">
-                    <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
                         <div class="modal-content border-0 shadow">
-                            <form method="POST" action="{{ url_for('transfers_bp.reject', id=t.id) }}">
+                            <form method="POST" action="{{ url_for('transfers_bp.reject', id=t.id) }}" onsubmit="const b=this.querySelector('button[type=submit]'); if(b){b.disabled=true; b.dataset.submitting='true'; b.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\'></span> Procesando...';}">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
                                 <div class="modal-header bg-danger text-white border-0">
                                     <h5 class="modal-title fw-bold"><i class="fa-solid fa-triangle-exclamation me-2"></i>Rechazar Traslado #{{ t.id }}</h5>
@@ -282,7 +282,7 @@
 
 {% for t in enviados %}
 <div class="modal fade" id="modalDetalleTraslado{{ t.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg rounded-4">
             <div class="modal-header bg-dark text-white py-3">
                 <h5 class="modal-title fw-bold fs-6">
@@ -471,7 +471,7 @@
 
 {% for t in historial %}
 <div class="modal fade" id="modalDetalleHistorial{{ t.id }}" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
         <div class="modal-content border-0 shadow-lg rounded-4">
             <div class="modal-header bg-dark text-white py-3">
                 <h5 class="modal-title fw-bold fs-6">

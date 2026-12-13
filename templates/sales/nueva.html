@@ -714,7 +714,7 @@
         try {
             const resp = await fetch('{{ url_for("sales_bp.upload_comprobante_abono") }}', {
                 method: 'POST',
-                headers: { 'X-CSRFToken': csrf_token },
+                headers: { 'X-CSRFToken': (window.getCsrfToken ? window.getCsrfToken() : csrf_token) },
                 body: formData
             });
             const data = await resp.json();
@@ -747,7 +747,7 @@
         try {
             const resp = await fetch('{{ url_for("sales_bp.upload_comprobante_abono") }}', {
                 method: 'POST',
-                headers: { 'X-CSRFToken': csrf_token },
+                headers: { 'X-CSRFToken': (window.getCsrfToken ? window.getCsrfToken() : csrf_token) },
                 body: formData
             });
             const data = await resp.json();
@@ -1668,7 +1668,7 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRFToken': csrf_token // Clave Maestra de Seguridad Requerida por Flask-WTF
+                    'X-CSRFToken': (window.getCsrfToken ? window.getCsrfToken() : csrf_token) // Clave Maestra de Seguridad Requerida por Flask-WTF
                 },
                 body: JSON.stringify(payload)
             });
@@ -2056,7 +2056,7 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRFToken': csrf_token
+                    'X-CSRFToken': (window.getCsrfToken ? window.getCsrfToken() : csrf_token)
                 },
                 body: JSON.stringify({
                     product_id: item.id,

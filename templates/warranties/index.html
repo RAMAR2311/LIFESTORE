@@ -1126,7 +1126,7 @@
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRFToken': '{{ csrf_token() }}'
+                    'X-CSRFToken': (window.getCsrfToken ? window.getCsrfToken() : '{{ csrf_token() }}')
                 },
                 body: JSON.stringify({ status: newStatus, admin_notes: adminNotes })
             });

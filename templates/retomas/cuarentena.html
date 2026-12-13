@@ -716,7 +716,7 @@
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
-                'X-CSRFToken': '{{ csrf_token() }}',
+                'X-CSRFToken': (window.getCsrfToken ? window.getCsrfToken() : '{{ csrf_token() }}'),
                 'X-Requested-With': 'XMLHttpRequest'
             }
         })

@@ -1398,6 +1398,7 @@
 
     const ES_ADMIN_VENTA = ("{{ 'true' if current_user.rol == 'admin' else 'false' }}" === "true");
     const pollingAprobacionesCaja = {};
+    const approvalDebounceTimers = {};
     let prefillSupportClient = null;
 
     window.handleServiceClick = function(el) {
@@ -1641,6 +1642,53 @@
         renderCart();
     }
 
+    function necesitaAprobacionItem(item) {
+        if (!item || ES_ADMIN_VENTA || item.es_obsequio || item.es_servicio) return false;
+        if (!item.product_id || !item.precio_minimo || item.precio_minimo <= 0) return false;
+        if (item.estado_aprobacion === 'aprobado' && item.precio_aprobado != null && item.precio_final >= item.precio_aprobado) {
+            return false;
+        }
+        return item.precio_final < item.precio_minimo;
+    }
+
+    function renderApprovalSlotHtml(index, item) {
+        if (!item || ES_ADMIN_VENTA || item.es_obsequio || item.es_servicio) return '';
+        if (item.estado_aprobacion === 'pendiente') {
+            return `<span class="badge bg-warning text-dark border border-warning d-inline-flex align-items-center flex-wrap gap-1" style="font-size: 0.72rem;"><i class="fa-solid fa-spinner fa-spin"></i> Esperando autorización #${item.solicitud_id || '...'} <button type="button" class="btn btn-link p-0 ms-1 text-dark fw-bold text-decoration-underline" style="font-size: 0.7rem;" onclick="solicitarAprobacionManualCaja(${index})">Reenviar</button></span>`;
+        }
+        if (item.estado_aprobacion === 'aprobado') {
+            return `<span class="badge bg-success text-white" style="font-size: 0.72rem;"><i class="fa-solid fa-circle-check me-1"></i> Descuento Autorizado (${formatoCOP(item.precio_final)})</span>`;
+        }
+        if (item.estado_aprobacion === 'rechazado') {
+            return `<span class="badge bg-danger text-white d-inline-flex align-items-center flex-wrap gap-1" style="font-size: 0.72rem;"><i class="fa-solid fa-circle-xmark"></i> ${item.motivo_rechazo || 'Descuento No Autorizado'} <button type="button" class="btn btn-link p-0 ms-1 text-white fw-bold text-decoration-underline" style="font-size: 0.7rem;" onclick="solicitarAprobacionManualCaja(${index})">Reintentar</button></span>`;
+        }
+        if (necesitaAprobacionItem(item) && item.precio_final > 0) {
+            return `<div class="d-flex flex-wrap align-items-center gap-1"><span class="badge bg-warning bg-opacity-25 text-dark border border-warning" style="font-size: 0.7rem;">Mín: ${formatoCOP(item.precio_minimo)}</span><button type="button" class="btn btn-warning btn-sm py-0 px-2 fw-bold rounded-pill shadow-sm" style="font-size: 0.72rem;" onclick="solicitarAprobacionManualCaja(${index})"><i class="fa-solid fa-bell me-1"></i>Solicitar Autorización</button></div>`;
+        }
+        return '';
+    }
+
+    function actualizarSlotAprobacionCarrito(index) {
+        const slot = document.querySelector(`.cart-item-approval-slot[data-cart-index="${index}"]`);
+        if (slot && carrito[index]) {
+            slot.innerHTML = renderApprovalSlotHtml(index, carrito[index]);
+        }
+    }
+
+    function solicitarAprobacionManualCaja(index) {
+        const item = carrito[index];
+        if (!item) return;
+        if (approvalDebounceTimers[index]) {
+            clearTimeout(approvalDebounceTimers[index]);
+            delete approvalDebounceTimers[index];
+        }
+        if (item.precio_final <= 0) {
+            alert('Ingresa un precio mayor a $0 para solicitar autorización.');
+            return;
+        }
+        solicitarAprobacionPrecioCaja(index, item);
+    }
+
     function previewCartItemPrice(index, inputEl) {
         const item = carrito[index];
         if (!item || !inputEl) return;
@@ -1648,10 +1696,39 @@
         const val = raw !== '' ? parseInt(raw, 10) : 0;
         inputEl.value = raw !== '' ? formatearMilesSinSigno(val) : '';
         item.precio_final = val;
+
+        if (item.estado_aprobacion && item.precio_solicitado_enviado !== val) {
+            item.estado_aprobacion = null;
+            item.precio_aprobado = null;
+            item.motivo_rechazo = null;
+            if (pollingAprobacionesCaja[index]) {
+                clearInterval(pollingAprobacionesCaja[index]);
+                delete pollingAprobacionesCaja[index];
+            }
+        }
+
         recalcularTotalesCarritoUI();
+        actualizarSlotAprobacionCarrito(index);
+
+        if (approvalDebounceTimers[index]) {
+            clearTimeout(approvalDebounceTimers[index]);
+            delete approvalDebounceTimers[index];
+        }
+        if (necesitaAprobacionItem(item) && val > 0) {
+            approvalDebounceTimers[index] = setTimeout(() => {
+                delete approvalDebounceTimers[index];
+                if (carrito[index] && necesitaAprobacionItem(carrito[index]) && carrito[index].precio_final === val && carrito[index].estado_aprobacion !== 'pendiente') {
+                    solicitarAprobacionPrecioCaja(index, carrito[index]);
+                }
+            }, 1100);
+        }
     }
 
     function updateCartItemPrice(index, newPrice) {
+        if (approvalDebounceTimers[index]) {
+            clearTimeout(approvalDebounceTimers[index]);
+            delete approvalDebounceTimers[index];
+        }
         let val = parseFloat(String(newPrice || '').replace(/\D/g, ''));
         if (isNaN(val) || val < 0) val = 0;
         let item = carrito[index];
@@ -1663,56 +1740,77 @@
             inp.value = formatearMilesSinSigno(val);
         }
 
-        // Si no es admin y el nuevo precio es menor al precio mínimo (y es producto de catálogo, no obsequio/servicio)
-        if (!ES_ADMIN_VENTA && !item.es_obsequio && !item.es_servicio && item.product_id && item.precio_minimo && val < item.precio_minimo) {
-            item.estado_aprobacion = 'pendiente';
-            item.motivo_rechazo = null;
-            renderCart();
+        if (necesitaAprobacionItem(item) && val > 0) {
+            if (item.estado_aprobacion === 'pendiente' && item.precio_solicitado_enviado === val && item.solicitud_id) {
+                recalcularTotalesCarritoUI();
+                return;
+            }
             solicitarAprobacionPrecioCaja(index, item);
         } else {
-            const teniaBadgeAprobacion = Boolean(item.estado_aprobacion);
-            item.estado_aprobacion = null;
-            if (pollingAprobacionesCaja[index]) {
-                clearInterval(pollingAprobacionesCaja[index]);
-                delete pollingAprobacionesCaja[index];
+            if (!necesitaAprobacionItem(item) && item.estado_aprobacion !== 'aprobado') {
+                item.estado_aprobacion = null;
+                item.precio_aprobado = null;
+                if (pollingAprobacionesCaja[index]) {
+                    clearInterval(pollingAprobacionesCaja[index]);
+                    delete pollingAprobacionesCaja[index];
+                }
             }
-            if (teniaBadgeAprobacion) {
-                renderCart();
-            } else {
-                recalcularTotalesCarritoUI();
-            }
+            recalcularTotalesCarritoUI();
+            actualizarSlotAprobacionCarrito(index);
         }
     }
 
     async function solicitarAprobacionPrecioCaja(index, item) {
+        if (!item || !item.product_id) return false;
+        item.estado_aprobacion = 'pendiente';
+        item.motivo_rechazo = null;
+        item.precio_solicitado_enviado = item.precio_final;
+        actualizarSlotAprobacionCarrito(index);
+
+        const bodyJson = JSON.stringify({
+            product_id: item.product_id,
+            variant_id: item.variant_id || null,
+            precio_original: item.precio_minimo,
+            precio_solicitado: item.precio_final
+        });
+
+        const sendReq = () => fetch('/api/precio/solicitar?_t=' + Date.now(), {
+            method: 'POST',
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': getActiveCsrfToken()
+            },
+            body: bodyJson
+        });
+
         try {
-            const res = await fetch('/api/precio/solicitar', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': getActiveCsrfToken()
-                },
-                body: JSON.stringify({
-                    product_id: item.product_id,
-                    variant_id: item.variant_id || null,
-                    precio_original: item.precio_minimo,
-                    precio_solicitado: item.precio_final
-                })
-            });
-            const data = await res.json();
-            if (data.success && data.solicitud_id) {
+            let res = await sendReq();
+            let data = await res.json().catch(() => ({}));
+            if (res.status === 400 && data && data.csrf_token && window.applyCsrfToken) {
+                window.applyCsrfToken(data.csrf_token);
+                res = await sendReq();
+                data = await res.json().catch(() => ({}));
+            }
+            if (res.ok && data.success && data.solicitud_id) {
                 item.solicitud_id = data.solicitud_id;
+                item.estado_aprobacion = 'pendiente';
+                actualizarSlotAprobacionCarrito(index);
                 iniciarPollingAprobacionCaja(index, data.solicitud_id);
+                return true;
             } else {
                 item.estado_aprobacion = 'rechazado';
                 item.motivo_rechazo = data.error || 'No se pudo enviar la solicitud de aprobación';
-                renderCart();
+                actualizarSlotAprobacionCarrito(index);
+                return false;
             }
         } catch(e) {
             console.error('Error al solicitar aprobación:', e);
             item.estado_aprobacion = 'rechazado';
             item.motivo_rechazo = 'Error de conexión con el servidor';
-            renderCart();
+            actualizarSlotAprobacionCarrito(index);
+            return false;
         }
     }
 
@@ -1722,12 +1820,15 @@
         }
         pollingAprobacionesCaja[index] = setInterval(async () => {
             try {
-                const res = await fetch(`/api/precio/estado/${solicitudId}`);
+                const res = await fetch(`/api/precio/estado/${solicitudId}?_t=${Date.now()}`, {
+                    credentials: 'same-origin',
+                    cache: 'no-store'
+                });
                 if (!res.ok) return;
                 const data = await res.json();
                 
                 let item = carrito[index];
-                if (!item) {
+                if (!item || item.solicitud_id !== solicitudId) {
                     clearInterval(pollingAprobacionesCaja[index]);
                     delete pollingAprobacionesCaja[index];
                     return;
@@ -1738,7 +1839,8 @@
                     delete pollingAprobacionesCaja[index];
                     item.estado_aprobacion = 'aprobado';
                     if (data.precio_aprobado) {
-                        item.precio_final = parseFloat(data.precio_aprobado);
+                        item.precio_aprobado = parseFloat(data.precio_aprobado);
+                        item.precio_final = item.precio_aprobado;
                     }
                     renderCart();
                 } else if (data.estado === 'rechazado') {
@@ -1749,12 +1851,13 @@
                     alert(`⚠️ Solicitud de Descuento Rechazada:\nEl administrador no autorizó el precio especial para "${item.nombre}".\nMotivo: ${item.motivo_rechazo}\n\nSe restablece el precio sugerido.`);
                     item.precio_final = item.precio_sugerido;
                     item.estado_aprobacion = null;
+                    item.precio_aprobado = null;
                     renderCart();
                 }
             } catch(e) {
                 console.error('Error en polling de aprobación:', e);
             }
-        }, 2500);
+        }, 2000);
     }
 
     function toggleObsequio(index) {
@@ -1832,8 +1935,25 @@
         }
     }
 
+    function limpiarTodosTimersAprobacionCaja() {
+        Object.keys(pollingAprobacionesCaja).forEach(k => {
+            clearInterval(pollingAprobacionesCaja[k]);
+            delete pollingAprobacionesCaja[k];
+        });
+        Object.keys(approvalDebounceTimers).forEach(k => {
+            clearTimeout(approvalDebounceTimers[k]);
+            delete approvalDebounceTimers[k];
+        });
+    }
+
     function removeCartItem(index) {
+        limpiarTodosTimersAprobacionCaja();
         carrito.splice(index, 1);
+        carrito.forEach((it, idx) => {
+            if (it.estado_aprobacion === 'pendiente' && it.solicitud_id) {
+                iniciarPollingAprobacionCaja(idx, it.solicitud_id);
+            }
+        });
         if (carrito.length === 0) {
             limpiarComprobanteUnico();
             resetPagosMixtos();
@@ -1889,14 +2009,7 @@
                 displayNombre = displayNombre.replace(/^Celular\s+\S+\s+/i, '');
             }
 
-            let aprobacionHtml = '';
-            if (item.estado_aprobacion === 'pendiente') {
-                aprobacionHtml = `<div class="mt-1"><span class="badge bg-warning text-dark border border-warning" style="font-size: 0.72rem;"><i class="fa-solid fa-spinner fa-spin me-1"></i> Esperando autorización del Admin...</span></div>`;
-            } else if (item.estado_aprobacion === 'aprobado') {
-                aprobacionHtml = `<div class="mt-1"><span class="badge bg-success text-white" style="font-size: 0.72rem;"><i class="fa-solid fa-circle-check me-1"></i> Descuento Autorizado por Admin ($${formatoCOP(item.precio_final)})</span></div>`;
-            } else if (item.estado_aprobacion === 'rechazado') {
-                aprobacionHtml = `<div class="mt-1"><span class="badge bg-danger text-white" style="font-size: 0.72rem;"><i class="fa-solid fa-circle-xmark me-1"></i> Descuento No Autorizado</span></div>`;
-            }
+            let aprobacionHtml = renderApprovalSlotHtml(index, item);
 
             let memoriaBadge = item.memoria ? `<span class="badge bg-dark text-white rounded-pill px-1.5 py-0 me-1" style="font-size: 0.68rem;"><i class="fa-solid fa-microchip me-1 text-warning"></i>${item.memoria}</span>` : '';
             let serviceBadgeHtml = '';
@@ -1918,7 +2031,7 @@
                         ${displayNombre} ${memoriaBadge}
                         ${serviceBadgeHtml}
                         ${imeiHtml}
-                        ${aprobacionHtml}
+                        <div class="mt-1 cart-item-approval-slot" data-cart-index="${index}">${aprobacionHtml}</div>
                         ${item.es_obsequio ? '<span class="badge bg-success bg-opacity-10 text-success mt-1"><i class="fa-solid fa-gift me-1"></i>Obsequio</span>' : ''}
                     </div>
                     <div>
@@ -2197,6 +2310,7 @@
 
     document.getElementById('btn_clear_cart').addEventListener('click', () => {
         if(confirm('¿Seguro que deseas limpiar la venta?')){
+            limpiarTodosTimersAprobacionCaja();
             carrito = [];
             pagosMixtos = [];
             retomasLista = [];
@@ -2328,11 +2442,22 @@
         if (!ES_ADMIN_VENTA) {
             for (let i = 0; i < carrito.length; i++) {
                 const itm = carrito[i];
-                if (!itm.es_obsequio && !itm.es_servicio && itm.precio_minimo && itm.precio_final < itm.precio_minimo) {
+                if (necesitaAprobacionItem(itm)) {
+                    if (approvalDebounceTimers[i]) {
+                        clearTimeout(approvalDebounceTimers[i]);
+                        delete approvalDebounceTimers[i];
+                    }
                     if (itm.estado_aprobacion === 'pendiente') {
-                        return alert(`⚠️ El producto "${itm.nombre}" tiene un precio ($${formatoCOP(itm.precio_final)}) inferior al mínimo permitido ($${formatoCOP(itm.precio_minimo)}) y está esperando aprobación del Administrador.\n\nPor favor espera a que sea autorizado para poder procesar la venta.`);
-                    } else if (itm.estado_aprobacion !== 'aprobado') {
-                        return alert(`⚠️ El producto "${itm.nombre}" tiene un precio ($${formatoCOP(itm.precio_final)}) inferior al mínimo permitido ($${formatoCOP(itm.precio_minimo)}) y no ha sido autorizado por el Administrador.`);
+                        return alert(`⚠️ El producto "${itm.nombre}" tiene un precio (${formatoCOP(itm.precio_final)}) inferior al mínimo (${formatoCOP(itm.precio_minimo)}).\n\nLa solicitud #${itm.solicitud_id || ''} ya fue enviada y está esperando aprobación del Administrador.`);
+                    }
+                    if (itm.precio_final <= 0) {
+                        return alert(`⚠️ El producto "${itm.nombre}" debe tener un precio mayor a $0.`);
+                    }
+                    const enviada = await solicitarAprobacionPrecioCaja(i, itm);
+                    if (enviada) {
+                        return alert(`📩 Solicitud enviada al Administrador:\n"${itm.nombre}" (${formatoCOP(itm.precio_final)} < Mín ${formatoCOP(itm.precio_minimo)}).\n\nEn cuanto el Administrador la apruebe se habilitará automáticamente el cobro.`);
+                    } else {
+                        return alert(`⚠️ No se pudo enviar la autorización para "${itm.nombre}". Revisa la conexión e intenta nuevamente.`);
                     }
                 }
             }

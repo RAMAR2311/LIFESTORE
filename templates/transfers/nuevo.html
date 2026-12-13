@@ -144,7 +144,10 @@ function onCambioSucursalOrigen(branchId) {
 
 function cargarProductosOrigen(branchId) {
     if (!branchId) return;
-    fetch(`/transfers/api/productos-origen?branch_id=${branchId}`)
+    fetch(`/transfers/api/productos-origen?branch_id=${branchId}&_t=${Date.now()}`, {
+        credentials: 'same-origin',
+        cache: 'no-store'
+    })
         .then(res => res.json())
         .then(data => {
             productosDisponibles = data;
@@ -252,7 +255,10 @@ async function escanearImei() {
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Buscando...';
 
     try {
-        const response = await fetch(`/transfers/api/buscar-imei?imei=${encodeURIComponent(imei)}&branch_id=${branchId}`);
+        const response = await fetch(`/transfers/api/buscar-imei?imei=${encodeURIComponent(imei)}&branch_id=${branchId}&_t=${Date.now()}`, {
+            credentials: 'same-origin',
+            cache: 'no-store'
+        });
         const data = await response.json();
 
         if (!response.ok) {
@@ -332,11 +338,11 @@ function agregarFilaProducto() {
         <div class="row g-2 align-items-center">
             <div class="col-md-7 position-relative">
                 <label class="form-label small fw-bold checkout-label">Accesorio / Producto por Lote</label>
-                <div class="input-group input-group-sm mb-1">
-                    <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-magnifying-glass"></i></span>
-                    <input type="text" class="form-control border-start-0 ps-1 buscador-accesorio-traslado" placeholder="Escribe 2+ letras de SKU o nombre para filtrar (ej: PAW, TOK, AirPods...)" autocomplete="off">
-                    <button type="button" class="btn btn-outline-secondary btn-limpiar-filtro-traslado d-none" title="Limpiar búsqueda"><i class="fa-solid fa-xmark"></i></button>
-                </div>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-white border-end-0 text-muted"><i class="fa-solid fa-magnifying-glass"></i></span>
+                        <input type="text" class="form-control pos-input border-start-0 ps-1 buscador-accesorio-traslado" placeholder="Escribe 2+ letras de SKU o nombre..." autocomplete="off">
+                        <button type="button" class="btn btn-outline-secondary btn-limpiar-filtro-traslado d-none" title="Limpiar búsqueda"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
                 <div class="dropdown-menu w-100 shadow-lg border p-0 resultados-accesorio-traslado d-none" style="max-height: 240px; overflow-y: auto; z-index: 1055;"></div>
                 <select class="form-select form-select-sm producto-select pos-select fw-semibold" onchange="onSelectProducto(this)" required>
                     <option value="">-- Seleccionar Accesorio / Producto con Stock --</option>
@@ -347,7 +353,7 @@ function agregarFilaProducto() {
             <div class="col-md-3">
                 <label class="form-label small fw-bold checkout-label">Cantidad a Trasladar</label>
                 <div class="input-group input-group-sm">
-                    <input type="number" name="cantidad[]" class="form-control text-center fw-bold pos-input input-cantidad" min="1" value="1" required>
+                    <input type="number" name="cantidad[]" inputmode="numeric" class="form-control text-center fw-bold pos-input input-cantidad" min="1" value="1" required>
                     <span class="input-group-text pos-input stock-max-badge">Max: -</span>
                 </div>
             </div>
@@ -543,6 +549,58 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
         if (!preImei) scannerInput.focus();
+    }
+
+    // Protección completa en envío de traslado (CSRF fresco + validación de ítems + anti doble-tap en iPad)
+    const transferForm = document.getElementById('transferForm');
+    let transferSubmitEnCurso = false;
+    if (transferForm) {
+        transferForm.addEventListener('submit', async function (e) {
+            if (transferSubmitEnCurso) return;
+            e.preventDefault();
+
+            const origId = obtenerSedeOrigenId();
+            const destSel = document.getElementById('destinationBranchSelect');
+            const destId = destSel ? destSel.value : '';
+            if (!origId || !destId) {
+                alert('Debes seleccionar la sucursal de origen y de destino.');
+                return;
+            }
+            if (String(origId) === String(destId)) {
+                alert('La sucursal de destino no puede ser igual a la de origen.');
+                return;
+            }
+            const rows = document.querySelectorAll('.item-transfer-row');
+            if (rows.length === 0) {
+                alert('Debes agregar al menos un equipo o producto al traslado.');
+                return;
+            }
+            for (const row of rows) {
+                const pidInp = row.querySelector('.input-prod-id');
+                if (!pidInp || !pidInp.value) {
+                    alert('Tienes una fila sin producto seleccionado. Elige el producto o elimina la fila.');
+                    return;
+                }
+            }
+
+            const btn = transferForm.querySelector('button[type="submit"]');
+            if (btn) {
+                btn.dataset.originalHtml = btn.innerHTML;
+                btn.dataset.submitting = 'true';
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Enviando...';
+            }
+
+            if (typeof window.refreshCsrfToken === 'function') {
+                await window.refreshCsrfToken(true);
+                const tok = window.getCsrfToken ? window.getCsrfToken() : '';
+                if (tok) {
+                    transferForm.querySelectorAll('input[name="csrf_token"]').forEach(el => { el.value = tok; });
+                }
+            }
+            transferSubmitEnCurso = true;
+            transferForm.submit();
+        });
     }
 });
 </script>

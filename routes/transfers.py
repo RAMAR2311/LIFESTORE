@@ -1,6 +1,6 @@
-from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, session, abort
+from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, session
 from flask_login import login_required, current_user
-from models import db, Branch, Product, ProductVariant, BranchStock, StockTransfer, StockTransferItem, StockAdjustment, obtener_hora_bogota, AuditLog
+from models import db, Branch, Product, BranchStock, StockTransfer, StockTransferItem, StockAdjustment, obtener_hora_bogota, AuditLog
 from services.stock_service import get_or_create_branch_stock, sync_global_product_stock
 
 transfers_bp = Blueprint('transfers_bp', __name__)
@@ -106,7 +106,8 @@ def nuevo():
             # Procesar cada ítem del traslado con bloqueo for_update
             items_creados = 0
             for i in range(len(p_ids)):
-                if not p_ids[i]: continue
+                if not p_ids[i]:
+                    continue
                 pid = int(p_ids[i])
                 vid = int(v_ids[i]) if (i < len(v_ids) and v_ids[i]) else None
                 cant = int(cantidades[i] or 0) if i < len(cantidades) else 0
@@ -119,6 +120,19 @@ def nuevo():
                 
                 prod = Product.query.get(pid)
                 prod_nombre = prod.nombre if prod else f'Producto #{pid}'
+
+                if prod and prod.soporte_activo:
+                    db.session.rollback()
+                    flash(f'No se puede trasladar "{prod_nombre}" porque está en SOPORTE TÉCNICO ({prod.soporte_activo.estado}).', 'danger')
+                    return redirect(url_for('transfers_bp.nuevo'))
+                if prod and prod.maneo_activo:
+                    db.session.rollback()
+                    flash(f'No se puede trasladar "{prod_nombre}" porque está en MANEO activo ({prod.maneo_activo.local_vecino}).', 'danger')
+                    return redirect(url_for('transfers_bp.nuevo'))
+                if prod and prod.cambio_activo:
+                    db.session.rollback()
+                    flash(f'No se puede trasladar "{prod_nombre}" porque está en proceso de CAMBIO pendiente.', 'danger')
+                    return redirect(url_for('transfers_bp.nuevo'))
 
                 if b_stock_origen.cantidad < cant:
                     db.session.rollback()
@@ -340,7 +354,9 @@ def api_productos_origen():
             })
 
     items.sort(key=lambda x: (x['nombre'].lower(), x['sku'].lower()))
-    return jsonify(items)
+    resp = jsonify(items)
+    resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    return resp
 
 @transfers_bp.route('/api/buscar-imei', methods=['GET'])
 @login_required
@@ -366,6 +382,13 @@ def api_buscar_imei():
     if not producto:
         return jsonify({'error': f'El IMEI "{imei}" no está registrado en el inventario.'}), 404
 
+    if producto.soporte_activo:
+        return jsonify({'error': f'El equipo "{producto.modelo_celular or producto.nombre}" está actualmente en SOPORTE TÉCNICO y no puede trasladarse.'}), 400
+    if producto.maneo_activo:
+        return jsonify({'error': f'El equipo "{producto.modelo_celular or producto.nombre}" está en MANEO activo con {producto.maneo_activo.local_vecino}.'}), 400
+    if producto.cambio_activo:
+        return jsonify({'error': f'El equipo "{producto.modelo_celular or producto.nombre}" está en proceso de CAMBIO pendiente.'}), 400
+
     # Validar existencias activas en esa sede
     b_stock = BranchStock.query.filter_by(
         branch_id=branch_id,
@@ -383,10 +406,10 @@ def api_buscar_imei():
                 'error': f'El IMEI no se encuentra disponible en la sucursal de origen seleccionada (se encuentra en {otra_sede.branch.nombre}).'
             }), 400
         return jsonify({
-            'error': f'El IMEI no se encuentra disponible en la sucursal de origen seleccionada.'
+            'error': 'El IMEI no se encuentra disponible en la sucursal de origen seleccionada.'
         }), 400
 
-    return jsonify({
+    resp = jsonify({
         'id': producto.id,
         'nombre': producto.nombre,
         'marca': producto.marca or '',
@@ -396,6 +419,8 @@ def api_buscar_imei():
         'memoria': producto.memoria or '',
         'disponible': True
     })
+    resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    return resp
 
 from datetime import datetime, timedelta
 import calendar
@@ -421,7 +446,6 @@ def trazabilidad():
         per_page = 50
 
     hoy = obtener_hora_bogota()
-    hoy_date = hoy.date()
 
     fecha_inicio_str = request.args.get('fecha_inicio', '').strip()
     fecha_fin_str = request.args.get('fecha_fin', '').strip()

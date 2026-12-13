@@ -1391,6 +1391,22 @@
             color: #FFFFFF !important;
         }
 
+        /* Ergonomía táctil y scroll suave global para iPad / Tablets / Celulares */
+        .table-responsive,
+        .modal-dialog-scrollable .modal-body {
+            -webkit-overflow-scrolling: touch;
+        }
+        button, .btn, input, select, textarea, a {
+            touch-action: manipulation;
+        }
+        @media (max-width: 1199.98px), (pointer: coarse) {
+            .pos-input,
+            .pos-select,
+            .search-bar-silver input {
+                font-size: 16px !important;
+            }
+        }
+
         /* 4. Barras de Búsqueda e Inputs de Cabecera */
         .search-bar-silver {
             position: relative;
@@ -2707,6 +2723,15 @@
             let lastCsrfSync = Date.now();
             let syncingCsrf = false;
 
+            function getCsrfToken() {
+                const meta = document.querySelector('meta[name="csrf-token"]');
+                if (meta && meta.getAttribute('content')) {
+                    return meta.getAttribute('content');
+                }
+                const inp = document.querySelector('input[name="csrf_token"]');
+                return inp ? inp.value : '';
+            }
+
             function applyCsrfToken(token) {
                 if (!token) return;
                 const meta = document.querySelector('meta[name="csrf-token"]');
@@ -2722,7 +2747,7 @@
                 if (!force && (Date.now() - lastCsrfSync) < 60000) return;
                 syncingCsrf = true;
                 try {
-                    const res = await fetch('/api/csrf-token', {
+                    const res = await fetch('/api/csrf-token?_t=' + Date.now(), {
                         method: 'GET',
                         credentials: 'same-origin',
                         cache: 'no-store'
@@ -2737,15 +2762,36 @@
                 }
             }
 
+            // Sincronizar token CSRF fresco en todo formulario POST antes de enviar (evita expiración en iPad/Safari)
+            document.addEventListener('submit', function (e) {
+                const form = e.target;
+                if (!form || !form.querySelectorAll) return;
+                const tok = getCsrfToken();
+                if (tok) {
+                    form.querySelectorAll('input[name="csrf_token"]').forEach(el => {
+                        el.value = tok;
+                    });
+                }
+            }, true);
+
             document.addEventListener('visibilitychange', function () {
                 if (!document.hidden) refreshCsrfToken(false);
             });
             window.addEventListener('pageshow', function (e) {
-                if (e.persisted) refreshCsrfToken(true);
+                if (e.persisted) {
+                    refreshCsrfToken(true);
+                    document.querySelectorAll('button[data-submitting="true"]').forEach(btn => {
+                        btn.disabled = false;
+                        if (btn.dataset.originalHtml) btn.innerHTML = btn.dataset.originalHtml;
+                        delete btn.dataset.submitting;
+                    });
+                }
             });
             setInterval(function () {
                 if (!document.hidden) refreshCsrfToken(true);
             }, 25 * 60 * 1000);
+            window.getCsrfToken = getCsrfToken;
+            window.applyCsrfToken = applyCsrfToken;
             window.refreshCsrfToken = refreshCsrfToken;
         })();
 
@@ -2898,14 +2944,20 @@
         });
     </script>
 
-    <!-- WIDGET DE APROBACIÓN DE PRECIOS PARA ADMIN -->
-    {% if current_user.is_authenticated and current_user.rol == 'admin' %}
-    <div id="adminApprovalWidget" class="position-fixed bottom-0 end-0 p-3" style="z-index: 1080; display: none;">
-        <div class="toast show border-0 shadow-lg" role="alert" aria-live="assertive" aria-atomic="true">
-            <div class="toast-header bg-danger text-white border-0">
-                <i class="fa-solid fa-bell fa-shake me-2"></i>
-                <strong class="me-auto">Solicitud de Precio</strong>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="toast" aria-label="Close" onclick="document.getElementById('adminApprovalWidget').style.display='none'"></button>
+    <!-- WIDGET DE APROBACIÓN DE PRECIOS PARA ADMIN / AUTORIZADORES -->
+    {% if current_user.is_authenticated and (current_user.rol == 'admin' or (current_user.tiene_permiso is defined and current_user.tiene_permiso('aprobaciones'))) %}
+    <div id="adminApprovalWidget" class="position-fixed bottom-0 end-0 p-3" style="z-index: 1080; display: none; width: min(390px, calc(100vw - 1.25rem));">
+        <div class="toast show border-0 shadow-lg w-100" role="alert" aria-live="assertive" aria-atomic="true">
+            <div class="toast-header bg-danger text-white border-0 d-flex align-items-center justify-content-between">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="fa-solid fa-bell fa-shake"></i>
+                    <strong>Solicitud de Precio</strong>
+                    <span id="approvalPendingCountBadge" class="badge bg-white text-danger rounded-pill d-none">1</span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <a href="{{ url_for('admin_bp.aprobaciones') }}" class="text-white small text-decoration-underline fw-semibold">Ver todas</a>
+                    <button type="button" class="btn-close btn-close-white m-0" aria-label="Cerrar" onclick="dismissApprovalWidgetTemp()"></button>
+                </div>
             </div>
             <div class="toast-body bg-white text-dark rounded-bottom">
                 <div id="approvalWidgetContent">
@@ -2917,78 +2969,174 @@
 
     <script>
         let currentApprovalId = null;
+        let approvalWidgetDismissedForId = null;
+
+        function dismissApprovalWidgetTemp() {
+            approvalWidgetDismissedForId = currentApprovalId;
+            const w = document.getElementById('adminApprovalWidget');
+            if (w) w.style.display = 'none';
+        }
+
+        function formatApprovalPriceInput(el) {
+            if (!el) return;
+            const raw = String(el.value || '').replace(/\D/g, '');
+            el.value = raw ? parseInt(raw, 10).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
+        }
 
         async function pollApprovals() {
             if (document.hidden) return;
+            const activeEl = document.activeElement;
+            if (activeEl && (activeEl.id === 'approvalApprovePriceInput' || activeEl.id === 'approvalRejectReasonInput')) {
+                return; // No interrumpir mientras el admin escribe en iPad/PC
+            }
             try {
-                const res = await fetch('/api/aprobaciones/pendientes');
-                if(res.ok) {
-                    const data = await res.json();
-                    if(data.pendientes && data.pendientes.length > 0) {
-                        const p = data.pendientes[0]; // Mostrar la primera pendiente
-                        currentApprovalId = p.id;
-                        document.getElementById('approvalWidgetContent').innerHTML = `
-                            <p class="mb-1 small">Vendedor: <b>${p.vendedor}</b></p>
-                            <p class="mb-2 fw-bold text-brand-blue">${p.producto}</p>
-                            <div class="d-flex justify-content-between text-muted small mb-3">
-                                <span>Orig: <span class="text-decoration-line-through">$${formatCOP(p.precio_original)}</span></span>
-                                <span class="fw-bold text-danger">Nuevo: $${formatCOP(p.precio_solicitado)}</span>
-                            </div>
-                            <div class="d-flex gap-2">
-                                <button class="btn btn-sm btn-success w-50 fw-bold" onclick="approvePrice(${p.id}, ${p.precio_solicitado})"><i class="fa-solid fa-check"></i> Aprobar</button>
-                                <button class="btn btn-sm btn-outline-danger w-50 fw-bold" onclick="rejectPrice(${p.id})"><i class="fa-solid fa-xmark"></i> Rechazar</button>
-                            </div>
-                        `;
-                        document.getElementById('adminApprovalWidget').style.display = 'block';
-                    } else {
-                        document.getElementById('adminApprovalWidget').style.display = 'none';
+                const res = await fetch('/api/aprobaciones/pendientes?_t=' + Date.now(), {
+                    credentials: 'same-origin',
+                    cache: 'no-store'
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                const lista = data.pendientes || [];
+                const badge = document.getElementById('approvalPendingCountBadge');
+                const widget = document.getElementById('adminApprovalWidget');
+
+                if (lista.length > 0) {
+                    const p = lista[0];
+                    if (badge) {
+                        badge.textContent = lista.length > 1 ? `1/${lista.length}` : '1';
+                        badge.classList.remove('d-none');
                     }
+                    if (approvalWidgetDismissedForId === p.id) {
+                        return;
+                    }
+                    const needsRender = (currentApprovalId !== p.id) || (widget && widget.style.display === 'none');
+                    currentApprovalId = p.id;
+                    if (!needsRender) return;
+
+                    const origFormatted = formatCOP(p.precio_original);
+                    const solFormatted = formatCOP(p.precio_solicitado);
+                    const metaInfo = [p.sucursal, p.vendedor].filter(Boolean).join(' · ');
+                    const identStr = p.imei ? `IMEI: ${p.imei}` : (p.sku ? `SKU: ${p.sku}` : '');
+
+                    document.getElementById('approvalWidgetContent').innerHTML = `
+                        <div class="d-flex justify-content-between align-items-center mb-1 gap-2">
+                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 text-truncate">${metaInfo || 'Vendedor'}</span>
+                            <small class="text-muted text-nowrap">${p.fecha_solicitud || ''}</small>
+                        </div>
+                        <p class="mb-1 fw-bold text-dark lh-sm">${p.producto}</p>
+                        ${identStr ? `<div class="small text-muted font-mono mb-2">${identStr}</div>` : ''}
+                        <div class="d-flex justify-content-between text-muted small mb-2">
+                            <span>Mínimo: <span class="text-decoration-line-through">$${origFormatted}</span></span>
+                            <span class="fw-bold text-danger">Solicitado: $${solFormatted}</span>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-bold text-muted mb-1" for="approvalApprovePriceInput">Precio a aprobar ($):</label>
+                            <input type="text" inputmode="numeric" id="approvalApprovePriceInput" class="form-control form-control-sm fw-bold text-end" value="${solFormatted}" oninput="formatApprovalPriceInput(this)" style="font-size: 16px;">
+                        </div>
+                        <div id="approvalRejectReasonBox" class="mb-2 d-none">
+                            <input type="text" id="approvalRejectReasonInput" class="form-control form-control-sm" placeholder="Motivo del rechazo (opcional)" style="font-size: 16px;">
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-sm btn-success w-50 fw-bold py-2" data-approval-id="${p.id}" onclick="approvePriceInline(Number(this.dataset.approvalId), this)">
+                                <i class="fa-solid fa-check me-1"></i> Aprobar
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger w-50 fw-bold py-2" data-approval-id="${p.id}" onclick="rejectPriceInline(Number(this.dataset.approvalId), this)">
+                                <i class="fa-solid fa-xmark me-1"></i> Rechazar
+                            </button>
+                        </div>
+                    `;
+                    if (widget) widget.style.display = 'block';
+                } else {
+                    currentApprovalId = null;
+                    approvalWidgetDismissedForId = null;
+                    if (badge) badge.classList.add('d-none');
+                    if (widget) widget.style.display = 'none';
                 }
-            } catch(e) {
+            } catch (e) {
                 console.error("Error polling approvals:", e);
             }
         }
 
-        async function approvePrice(id, defaultPrice) {
-            let newPrice = prompt("¿Deseas modificar el precio de aprobación? (Déjalo igual para aprobar el solicitado)", defaultPrice);
-            if(newPrice === null) return; // Cancelado
-
-            const res = await fetch(`/api/aprobaciones/${id}/aprobar`, {
+        async function postApprovalAction(url, bodyObj) {
+            const doPost = () => fetch(url, {
                 method: 'POST',
-                headers: { 
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: {
                     'Content-Type': 'application/json',
-                    'X-CSRFToken': '{{ csrf_token() }}'
+                    'X-CSRFToken': window.getCsrfToken ? window.getCsrfToken() : ''
                 },
-                body: JSON.stringify({ precio_aprobado: newPrice })
+                body: JSON.stringify(bodyObj)
             });
-            if(res.ok) {
-                document.getElementById('adminApprovalWidget').style.display = 'none';
-                pollApprovals();
+
+            let res = await doPost();
+            let data = await res.json().catch(() => ({}));
+            if (res.status === 400 && data && data.csrf_token && window.applyCsrfToken) {
+                window.applyCsrfToken(data.csrf_token);
+                res = await doPost();
+                data = await res.json().catch(() => ({}));
+            }
+            return { res, data };
+        }
+
+        async function approvePriceInline(id, btn) {
+            const inp = document.getElementById('approvalApprovePriceInput');
+            const rawVal = inp ? String(inp.value || '').replace(/\D/g, '') : '';
+            if (!rawVal || Number(rawVal) <= 0) {
+                alert('Ingresa un precio válido mayor a $0 para aprobar.');
+                return;
+            }
+            if (btn) btn.disabled = true;
+            try {
+                const { res, data } = await postApprovalAction(`/api/aprobaciones/${id}/aprobar`, { precio_aprobado: rawVal });
+                if (res.ok && data.success) {
+                    currentApprovalId = null;
+                    approvalWidgetDismissedForId = null;
+                    document.getElementById('adminApprovalWidget').style.display = 'none';
+                    pollApprovals();
+                } else {
+                    alert(data.error || 'No se pudo aprobar la solicitud.');
+                }
+            } catch (_) {
+                alert('Error de conexión al aprobar.');
+            } finally {
+                if (btn) btn.disabled = false;
             }
         }
 
-        async function rejectPrice(id) {
-            let motivo = prompt("Motivo del rechazo (opcional):", "Precio no autorizado.");
-            if(motivo === null) return; // Cancelado
-
-            const res = await fetch(`/api/aprobaciones/${id}/rechazar`, {
-                method: 'POST',
-                headers: { 
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': '{{ csrf_token() }}'
-                },
-                body: JSON.stringify({ motivo: motivo })
-            });
-            if(res.ok) {
-                document.getElementById('adminApprovalWidget').style.display = 'none';
-                pollApprovals();
+        async function rejectPriceInline(id, btn) {
+            const box = document.getElementById('approvalRejectReasonBox');
+            const inp = document.getElementById('approvalRejectReasonInput');
+            if (box && box.classList.contains('d-none')) {
+                box.classList.remove('d-none');
+                if (inp) inp.focus();
+                if (btn) btn.innerHTML = '<i class="fa-solid fa-paper-plane me-1"></i> Confirmar';
+                return;
+            }
+            const motivo = inp ? (inp.value || '').trim() : 'Precio no autorizado.';
+            if (btn) btn.disabled = true;
+            try {
+                const { res, data } = await postApprovalAction(`/api/aprobaciones/${id}/rechazar`, { motivo: motivo || 'Precio no autorizado.' });
+                if (res.ok && data.success) {
+                    currentApprovalId = null;
+                    approvalWidgetDismissedForId = null;
+                    document.getElementById('adminApprovalWidget').style.display = 'none';
+                    pollApprovals();
+                } else {
+                    alert(data.error || 'No se pudo rechazar la solicitud.');
+                }
+            } catch (_) {
+                alert('Error de conexión al rechazar.');
+            } finally {
+                if (btn) btn.disabled = false;
             }
         }
 
-        // Poll every 8 seconds only when tab is active
-        setInterval(pollApprovals, 8000);
-        // Initial poll
-        setTimeout(pollApprovals, 2500);
+        setInterval(pollApprovals, 5000);
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) pollApprovals();
+        });
+        setTimeout(pollApprovals, 1500);
     </script>
     {% endif %}
 
