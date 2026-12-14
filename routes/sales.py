@@ -1459,22 +1459,59 @@ def eliminar_venta(sale_id):
                     raise ValueError("No se puede anular la venta porque tiene una retoma asociada que ya fue aprobada e ingresada al inventario.")
                 db.session.delete(retoma)
 
+        # Eliminar facturas/cargos a proveedores vinculados a esta venta (ej. externos o celulares de proveedor)
+        from models import ProviderInvoice, ProviderPayment
+        facturas_prov = ProviderInvoice.query.filter(
+            or_(
+                ProviderInvoice.sale_id == venta.id,
+                (ProviderInvoice.sale_id.is_(None) & (ProviderInvoice.descripcion == f"Venta #{venta.id}"))
+            )
+        ).all()
+        comprobantes_prov_a_borrar = []
+        for f_prov in facturas_prov:
+            if f_prov.comprobante:
+                comprobantes_prov_a_borrar.append(f_prov.comprobante)
+            db.session.delete(f_prov)
+
+        # Eliminar abonos directos a proveedor generados automáticamente por pago 'abono_tercero' en esta venta
+        abonos_directos = ProviderPayment.query.filter_by(
+            metodo_pago='abono_tercero',
+            observacion=f"Abono directo por Venta #{venta.id}"
+        ).all()
+        for abono_prov in abonos_directos:
+            db.session.delete(abono_prov)
+
+        if facturas_prov or abonos_directos:
+            db.session.flush()
+
         # Eliminar Venta y Detalles (Cascada)
         from models import AuditLog
         motivo_anulacion = request.form.get('motivo_anulacion', 'Cancelación y reversión de inventario por decisión administrativa')
         monto_anulado = float(venta.monto_total or 0)
-        
+        detalle_prov = ""
+        if facturas_prov or abonos_directos:
+            detalle_prov = f" | Proveedores revertidos: {len(facturas_prov)} factura(s), {len(abonos_directos)} abono(s) directo(s)."
+
         AuditLog.registrar(
             action='CANCELACION_VENTA',
             user_id=current_user.id,
-            motivo=f'Anulación total de Factura #{sale_id} por ${monto_anulado:,.2f}. Motivo: {motivo_anulacion}',
+            motivo=f'Anulación total de Factura #{sale_id} por ${monto_anulado:,.2f}. Motivo: {motivo_anulacion}{detalle_prov}',
             target_id=sale_id,
             target_type='SALE'
         )
 
         db.session.delete(venta)
         db.session.commit()
-        flash('Venta anulada y stock devuelto exitosamente.', 'success')
+
+        for comp_nombre in comprobantes_prov_a_borrar:
+            file_path = os.path.join(current_app.static_folder, 'uploads', 'providers', comp_nombre)
+            if os.path.exists(file_path):
+                try:
+                    os.remove(file_path)
+                except OSError:
+                    pass
+
+        flash('Venta anulada, stock devuelto y cargos a proveedores revertidos exitosamente.', 'success')
         
     except ValueError as ve:
         db.session.rollback()
