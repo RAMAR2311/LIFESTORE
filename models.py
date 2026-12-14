@@ -1092,11 +1092,39 @@ class Provider(db.Model):
     def saldo_pendiente(self):
         return self.total_facturado - self.total_abonado
 
+    def calcular_resumen_sede(self, branch_id=None):
+        """Retorna (total_facturado, total_abonado, saldo_pendiente) consolidado o filtrado por sede."""
+        from decimal import Decimal
+        if branch_id is None:
+            tot_fac = Decimal(str(self.total_facturado or 0))
+            tot_ab = Decimal(str(self.total_abonado or 0))
+            return tot_fac, tot_ab, tot_fac - tot_ab
+
+        target_bid = int(branch_id)
+        total_invoices = sum(
+            (Decimal(str(f.monto_total or 0)) for f in (self.facturas or []) if f.branch_id == target_bid),
+            Decimal('0')
+        )
+        total_sales_cost = Decimal('0')
+        for s in (self.ventas or []):
+            if s.branch_id == target_bid:
+                for d in (s.detalles or []):
+                    if d.producto and d.producto.precio_costo:
+                        total_sales_cost += Decimal(str(d.producto.precio_costo)) * Decimal(str(d.cantidad_vendida or 0))
+
+        tot_fac = total_invoices + total_sales_cost
+        tot_ab = sum(
+            (Decimal(str(p.monto_abonado or 0)) for p in (self.pagos or []) if p.branch_id == target_bid),
+            Decimal('0')
+        )
+        return tot_fac, tot_ab, tot_fac - tot_ab
+
 class ProviderInvoice(db.Model):
     __tablename__ = 'provider_invoices'
 
     id = db.Column(db.Integer, primary_key=True)
     provider_id = db.Column(db.Integer, db.ForeignKey('providers.id'), nullable=False)
+    branch_id = db.Column(db.Integer, db.ForeignKey('branches.id'), nullable=True, index=True)
     sale_id = db.Column(db.Integer, db.ForeignKey('sales.id'), nullable=True)
     monto_total = db.Column(db.Numeric(12, 2), nullable=False)
     numero_factura = db.Column(db.String(100), nullable=True)
@@ -1105,6 +1133,7 @@ class ProviderInvoice(db.Model):
     fecha_factura = db.Column(db.DateTime, default=obtener_hora_bogota)
 
     sale = db.relationship('Sale', backref=db.backref('provider_invoices', lazy=True))
+    branch = db.relationship('Branch', backref=db.backref('facturas_proveedores', lazy=True))
 
     def __init__(self, **kwargs):
         super(ProviderInvoice, self).__init__(**kwargs)

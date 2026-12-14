@@ -864,6 +864,7 @@ def maneos_facturar(id):
                     ref_factura = f"{ref_factura} (IMEI: {prod.imei})"
                 factura_prov = ProviderInvoice(
                     provider_id=provider_obj.id,
+                    branch_id=maneo.branch_id or nueva_venta.branch_id or current_user.branch_id,
                     sale_id=nueva_venta.id,
                     monto_total=(prod.precio_costo * cantidad_vendida),
                     numero_factura=ref_factura,

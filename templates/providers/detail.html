@@ -10,10 +10,19 @@
             <i class="fa-solid fa-arrow-left me-1"></i> Volver a Proveedores
         </a>
         <div>
-            <h2 class="fw-bold m-0 text-brand-black fs-3">
-                <i class="fa-solid fa-truck-fast text-brand-blue me-2"></i>{{ proveedor.nombre }}
+            <h2 class="fw-bold m-0 text-brand-black fs-3 d-flex flex-wrap align-items-center gap-2">
+                <span><i class="fa-solid fa-truck-fast text-brand-blue me-2"></i>{{ proveedor.nombre }}</span>
                 {% if proveedor.empresa %}
-                <span class="badge bg-light text-secondary border fs-6 ms-1">{{ proveedor.empresa }}</span>
+                <span class="badge bg-light text-secondary border fs-6">{{ proveedor.empresa }}</span>
+                {% endif %}
+                {% if scoped_branch %}
+                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary rounded-pill fs-6 px-3">
+                    <i class="fa-solid fa-location-dot me-1"></i> Sede: {{ scoped_branch.nombre }}
+                </span>
+                {% else %}
+                <span class="badge bg-dark text-white rounded-pill fs-6 px-3">
+                    <i class="fa-solid fa-globe me-1"></i> Todas las Sedes (Consolidado)
+                </span>
                 {% endif %}
             </h2>
             <div class="text-muted small mt-1">
@@ -80,8 +89,8 @@
 <div class="row g-3 mb-4">
     <div class="col-md-4">
         <div class="card border-0 shadow-sm rounded-4 p-4 text-center h-100" style="background: linear-gradient(135deg, #ffffff, #f0f8ff);">
-            <div class="fs-1 fw-bold text-brand-blue">${{ proveedor.total_facturado|cop }}</div>
-            <div class="text-muted small fw-bold text-uppercase"><i class="fa-solid fa-file-invoice-dollar me-1"></i> Total Facturado</div>
+            <div class="fs-1 fw-bold text-brand-blue">${{ total_facturado_vista|cop }}</div>
+            <div class="text-muted small fw-bold text-uppercase"><i class="fa-solid fa-file-invoice-dollar me-1"></i> Total Facturado{% if scoped_branch %} ({{ scoped_branch.codigo }}){% endif %}</div>
             <button class="btn btn-sm btn-brand-blue rounded-pill px-4 mt-3 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNuevaFactura">
                 <i class="fa-solid fa-plus me-1"></i> Cargar Factura
             </button>
@@ -89,8 +98,8 @@
     </div>
     <div class="col-md-4">
         <div class="card border-0 shadow-sm rounded-4 p-4 text-center h-100" style="background: linear-gradient(135deg, #ffffff, #f0fff4);">
-            <div class="fs-1 fw-bold text-success">${{ proveedor.total_abonado|cop }}</div>
-            <div class="text-muted small fw-bold text-uppercase"><i class="fa-solid fa-hand-holding-dollar me-1"></i> Total Abonado</div>
+            <div class="fs-1 fw-bold text-success">${{ total_abonado_vista|cop }}</div>
+            <div class="text-muted small fw-bold text-uppercase"><i class="fa-solid fa-hand-holding-dollar me-1"></i> Total Abonado{% if scoped_branch %} ({{ scoped_branch.codigo }}){% endif %}</div>
             <button class="btn btn-sm btn-success rounded-pill px-4 mt-3 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNuevoAbono">
                 <i class="fa-solid fa-plus me-1"></i> Registrar Abono
             </button>
@@ -98,17 +107,17 @@
     </div>
     <div class="col-md-4">
         <div class="card border-0 shadow-sm rounded-4 p-4 text-center h-100" style="background: linear-gradient(135deg, #ffffff, #fff5f5);">
-            {% set saldo = proveedor.saldo_pendiente %}
+            {% set saldo = saldo_vista %}
             <div class="fs-1 fw-bold {% if saldo > 0 %}text-danger{% elif saldo < 0 %}text-info{% else %}text-success{% endif %}">
                 ${{ (saldo if saldo >= 0 else (saldo * -1))|cop }}
             </div>
             <div class="text-muted small fw-bold text-uppercase">
                 {% if saldo > 0 %}
-                    <i class="fa-solid fa-triangle-exclamation text-danger me-1"></i> Deuda Pendiente
+                    <i class="fa-solid fa-triangle-exclamation text-danger me-1"></i> Deuda Pendiente{% if scoped_branch %} ({{ scoped_branch.codigo }}){% endif %}
                 {% elif saldo < 0 %}
-                    <i class="fa-solid fa-piggy-bank text-info me-1"></i> Saldo a Favor
+                    <i class="fa-solid fa-piggy-bank text-info me-1"></i> Saldo a Favor{% if scoped_branch %} ({{ scoped_branch.codigo }}){% endif %}
                 {% else %}
-                    <i class="fa-solid fa-circle-check text-success me-1"></i> Cuenta al Día
+                    <i class="fa-solid fa-circle-check text-success me-1"></i> Cuenta al Día{% if scoped_branch %} ({{ scoped_branch.codigo }}){% endif %}
                 {% endif %}
             </div>
         </div>
@@ -143,7 +152,18 @@
                                 <div class="fw-bold">{{ f.fecha_factura.strftime('%d/%m/%Y') }}</div>
                                 <div class="small text-muted">{{ f.fecha_factura.strftime('%I:%M %p') }}</div>
                             </td>
-                            <td class="text-start fw-bold text-brand-blue">{{ f.numero_factura or '-' }}</td>
+                            <td class="text-start">
+                                <div class="fw-bold text-brand-blue">{{ f.numero_factura or '-' }}</div>
+                                {% if f.branch %}
+                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary rounded-pill px-2 py-0" style="font-size: 0.68rem;">
+                                    <i class="fa-solid fa-location-dot me-1"></i>{{ f.branch.nombre }}
+                                </span>
+                                {% else %}
+                                <span class="badge bg-light text-muted border rounded-pill px-2 py-0" style="font-size: 0.68rem;">
+                                    Global / Sin sede
+                                </span>
+                                {% endif %}
+                            </td>
                             <td style="max-width: 150px;" class="text-truncate" title="{{ f.descripcion }}">{{ f.descripcion or '-' }}</td>
                             <td class="text-end fw-bold text-danger">${{ f.monto_total|cop }}</td>
                             <td class="text-center">
@@ -164,6 +184,7 @@
                                 </div>
                             </td>
                             <td class="text-center pe-4 text-nowrap">
+                                {% if current_user.rol == 'admin' %}
                                 <div class="d-flex align-items-center justify-content-center gap-1">
                                     <button type="button" class="btn btn-sm text-brand-black bg-light border border-dark rounded-circle shadow-sm" style="width: 28px; height: 28px; padding: 0; line-height: 26px;" data-bs-toggle="modal" data-bs-target="#modalEditarFactura{{ f.id }}" title="Editar Factura">
                                         <i class="fa-solid fa-pen" style="font-size: 0.75rem;"></i>
@@ -193,6 +214,15 @@
                                                             <span class="input-group-text bg-light">$</span>
                                                             <input type="text" inputmode="numeric" name="monto_total" class="form-control bg-light fw-bold" value="{{ '{:,.0f}'.format(f.monto_total|float)|replace(',', '.') }}" oninput="formatearMilesPuntos(this)" required>
                                                         </div>
+                                                    </div>
+                                                    <div class="mb-3">
+                                                        <label class="form-label fw-bold">Sede / Local Asociado</label>
+                                                        <select name="branch_id" class="form-select bg-light fw-semibold">
+                                                            <option value="" {% if not f.branch_id %}selected{% endif %}>-- Global / Sin sede específica --</option>
+                                                            {% for b in todas_sucursales %}
+                                                            <option value="{{ b.id }}" {% if f.branch_id == b.id %}selected{% endif %}>{{ b.nombre }} ({{ b.codigo }})</option>
+                                                            {% endfor %}
+                                                        </select>
                                                     </div>
                                                     <div class="row">
                                                         <div class="col-md-6 mb-3">
@@ -226,6 +256,9 @@
                                         </div>
                                     </div>
                                 </div>
+                                {% else %}
+                                <span class="text-muted small">-</span>
+                                {% endif %}
                             </td>
                         </tr>
                         {% else %}
@@ -310,12 +343,14 @@
                                     <button type="button" class="btn btn-sm text-brand-black bg-light border border-dark rounded-circle shadow-sm" style="width: 28px; height: 28px; padding: 0; line-height: 26px;" data-bs-toggle="modal" data-bs-target="#modalEditarAbono{{ p.id }}" title="Editar Abono">
                                         <i class="fa-solid fa-pen" style="font-size: 0.75rem;"></i>
                                     </button>
+                                    {% if current_user.rol == 'admin' %}
                                     <form action="{{ url_for('providers_bp.delete_payment', payment_id=p.id) }}" method="POST" class="d-inline" onsubmit="return confirm('¿Estás seguro de eliminar este abono por ${{ p.monto_abonado|cop }}?');">
                                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <button type="submit" class="btn btn-sm text-white bg-brand-pink border-0 rounded-circle shadow-sm" style="width: 28px; height: 28px; padding: 0; line-height: 26px;" title="Eliminar Abono">
                                             <i class="fa-solid fa-trash-can" style="font-size: 0.75rem;"></i>
                                         </button>
                                     </form>
+                                    {% endif %}
                                 </div>
 
                                 <!-- Modal Adjuntar / Cambiar Comprobante de Abono -->
@@ -522,6 +557,26 @@
             <form action="{{ url_for('providers_bp.add_invoice', id=proveedor.id) }}" method="POST" enctype="multipart/form-data" class="d-flex flex-column m-0" style="min-height: 0; flex: 1 1 auto; overflow: hidden;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-body p-4" style="overflow-y: auto; -webkit-overflow-scrolling: touch;">
+                    <div class="mb-3">
+                        <label class="form-label fw-bold">Sede / Local de la Factura <span class="text-danger">*</span></label>
+                        {% if current_user.rol in ['vendedor', 'bodega', 'vendedor_bodega'] %}
+                        <input type="hidden" name="branch_id" value="{{ scoped_branch_id or current_user.branch_id or '' }}">
+                        <div class="input-group">
+                            <span class="input-group-text bg-primary bg-opacity-10 text-primary border-primary"><i class="fa-solid fa-shop"></i></span>
+                            <input type="text" class="form-control bg-light fw-bold text-primary border-primary" value="{{ scoped_branch.nombre if scoped_branch else (current_user.branch.nombre if current_user.branch else 'Sede Asignada') }}" readonly>
+                        </div>
+                        <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">Esta factura quedará registrada automáticamente en tu sede.</small>
+                        {% else %}
+                        <select name="branch_id" class="form-select bg-light fw-semibold border-primary">
+                            <option value="" {% if not active_b_id %}selected{% endif %}>-- Global / Sin sede específica --</option>
+                            {% for b in todas_sucursales %}
+                            <option value="{{ b.id }}" {% if active_b_id == b.id %}selected{% endif %}>
+                                🏪 {{ b.nombre }} ({{ b.codigo }})
+                            </option>
+                            {% endfor %}
+                        </select>
+                        {% endif %}
+                    </div>
                     <div class="mb-3">
                         <label class="form-label fw-bold">Monto Total de Factura <span class="text-danger">*</span></label>
                         <div class="input-group">

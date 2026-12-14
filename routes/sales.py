@@ -542,9 +542,10 @@ def procesar_venta():
                         ref_factura = producto.modelo_celular if producto.modelo_celular else producto.nombre
                         if producto.imei:
                             ref_factura = f"{ref_factura} (IMEI: {producto.imei})"
-                        # Crear la factura de deuda al proveedor
+                        # Crear la factura de deuda al proveedor vinculada a la sede de la venta
                         factura_prov = ProviderInvoice(
                             provider_id=provider_obj.id,
+                            branch_id=target_item_branch_id or sale_branch_id,
                             sale_id=nueva_venta.id,
                             monto_total=(producto.precio_costo * cantidad_vendida),
                             numero_factura=ref_factura,
@@ -630,6 +631,7 @@ def procesar_venta():
                 from models import ProviderPayment
                 nuevo_abono_prov = ProviderPayment(
                     provider_id=prov_dest.id,
+                    branch_id=sale_branch_id,
                     monto_abonado=monto_pago,
                     metodo_pago='abono_tercero',
                     observacion=f"Abono directo por Venta #{nueva_venta.id}",

@@ -1533,6 +1533,7 @@ def venta():
                     ref_factura = f"{ref_factura} (IMEI: {celular.imei})"
                 factura_prov = ProviderInvoice(
                     provider_id=provider_obj.id,
+                    branch_id=nueva_venta.branch_id or _resolve_celular_branch_id(),
                     sale_id=nueva_venta.id,
                     monto_total=float(celular.precio_costo),
                     numero_factura=ref_factura,

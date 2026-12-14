@@ -114,26 +114,36 @@
 
     /* Responsividad optimizada para Computador, Tablet/iPad y Celular */
     .pos-products-grid {
-        max-height: none;
+        max-height: none !important;
+        overflow: visible !important;
         -webkit-overflow-scrolling: touch;
     }
+    .pos-cart {
+        display: block;
+    }
     .pos-cart-items-scroll {
-        max-height: none;
+        flex: 0 0 auto !important;
+        max-height: none !important;
+        overflow: visible !important;
         -webkit-overflow-scrolling: touch;
     }
     @media (min-width: 992px) {
-        .pos-products-grid {
-            max-height: calc(100vh - 235px);
-        }
         .pos-cart {
             position: sticky;
-            top: 90px;
-            max-height: calc(100vh - 106px);
+            top: 82px;
+            max-height: calc(100vh - 96px);
             overflow-y: auto;
+            overscroll-behavior: contain;
             -webkit-overflow-scrolling: touch;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(148, 163, 184, 0.55) transparent;
         }
-        .pos-cart-items-scroll {
-            max-height: 40vh;
+        .pos-cart::-webkit-scrollbar {
+            width: 6px;
+        }
+        .pos-cart::-webkit-scrollbar-thumb {
+            background-color: rgba(148, 163, 184, 0.55);
+            border-radius: 999px;
         }
     }
     .pos-cart-qty-btn {
@@ -160,9 +170,9 @@
         }
     }
 </style>
-<div class="row h-100 g-4">
+<div class="row g-4">
     <!-- Panel Izquierdo: Catálogo de Productos -->
-    <div class="col-lg-8 d-flex flex-column h-100">
+    <div class="col-lg-7 col-xl-8 d-flex flex-column">
         <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
             <div>
                 <h2 class="fw-bold text-brand-black m-0"><i class="fa-solid fa-store text-brand-pink me-2"></i> Punto de Pago</h2>
@@ -242,7 +252,7 @@
         </div>
 
         <!-- Grilla de productos -->
-        <div class="row g-3 overflow-auto pb-4 pos-products-grid" id="productsGrid">
+        <div class="row g-3 pb-4 pos-products-grid" id="productsGrid">
             {% for p in productos %}
             {% set total_stock = p.stock_local if p.stock_local is defined else p.cantidad_stock %}
             {% set vars_data = [] %}
@@ -354,11 +364,21 @@
     </div>
 
     <!-- Panel Derecho: Carrito -->
-    <div class="col-lg-4">
+    <div class="col-lg-5 col-xl-4">
         <div class="card card-custom checkout-panel pos-cart p-3 p-xl-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="d-flex justify-content-between align-items-center mb-3 gap-2">
                 <h5 class="fw-bold m-0 text-brand-black"><i class="fa-solid fa-cart-shopping text-brand-pink me-2"></i> Balance</h5>
-                <span class="badge rounded-pill bg-dark border border-secondary text-light px-3" id="total_items">0 items</span>
+                <div class="d-flex align-items-center gap-2">
+                    <button type="button"
+                            id="btn_ver_resumen_carrito"
+                            class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-1 fw-bold d-inline-flex align-items-center gap-1"
+                            onclick="abrirModalVerificarCarrito()"
+                            title="Ver listado completo de productos del carrito en pantalla">
+                        <i class="fa-solid fa-list-check"></i>
+                        <span>Verificar</span>
+                    </button>
+                    <span class="badge rounded-pill bg-dark border border-secondary text-light px-3" id="total_items">0 items</span>
+                </div>
             </div>
             
             {% if combos_obsequio %}
@@ -367,7 +387,7 @@
             </button>
             {% endif %}
             
-            <div class="card-body p-0 overflow-auto mb-3 pos-cart-items-scroll" id="cartContainer">
+            <div class="card-body p-0 mb-3 pos-cart-items-scroll" id="cartContainer">
                 <ul class="list-group list-group-flush" id="cart_body">
                     <!-- Javascript inyectará items aquí -->
                     <li class="cart-empty-box my-2" id="empty_cart_msg">
@@ -1074,6 +1094,35 @@
     </div>
 </div>
 
+<!-- Modal Verificación de Productos en Carrito -->
+<div class="modal fade" id="modalVerificarCarrito" tabindex="-1" aria-labelledby="modalVerificarCarritoLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow-lg rounded-4">
+            <div class="modal-header border-bottom py-3">
+                <div>
+                    <h5 class="modal-title fw-bold text-brand-black m-0" id="modalVerificarCarritoLabel">
+                        <i class="fa-solid fa-list-check text-primary me-2"></i>Verificación del Carrito
+                    </h5>
+                    <small class="text-muted" id="verifCarritoResumenBadge">0 productos · 0 unidades</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body p-3 p-md-4" id="verifCarritoBody">
+                <!-- Se llena dinámicamente desde JS -->
+            </div>
+            <div class="modal-footer border-top py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="d-flex align-items-baseline gap-2">
+                    <span class="text-muted fw-semibold small text-uppercase">Total a Cobrar:</span>
+                    <span class="fw-bolder fs-4 text-success font-mono" id="verifCarritoTotalFinal">$0</span>
+                </div>
+                <button type="button" class="btn btn-dark rounded-pill px-4 fw-bold" data-bs-dismiss="modal">
+                    <i class="fa-solid fa-xmark me-1"></i> Cerrar
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script type="application/json" id="listaProveedoresData">
 [
     {% for prov in providers %}
@@ -1239,6 +1288,157 @@
         const num = Math.round(Number(valor) || 0);
         const sign = num < 0 ? '-' : '';
         return sign + '$' + formatearMilesSinSigno(Math.abs(num));
+    }
+
+    function escapeHtmlVerif(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function renderModalVerificarCarrito() {
+        const bodyEl = document.getElementById('verifCarritoBody');
+        const badgeEl = document.getElementById('verifCarritoResumenBadge');
+        const totalEl = document.getElementById('verifCarritoTotalFinal');
+        if (!bodyEl) return;
+
+        if (typeof sincronizarInputsCarritoDesdeDOM === 'function') {
+            sincronizarInputsCarritoDesdeDOM();
+        }
+
+        const totalUnidades = carrito.reduce((acc, it) => acc + (parseInt(it.cantidad, 10) || 0), 0);
+        if (badgeEl) {
+            badgeEl.textContent = `${carrito.length} ${carrito.length === 1 ? 'producto' : 'productos'} · ${totalUnidades} ${totalUnidades === 1 ? 'unidad' : 'unidades'}`;
+        }
+
+        if (carrito.length === 0) {
+            bodyEl.innerHTML = `
+                <div class="text-center py-5 text-muted">
+                    <i class="fa-solid fa-basket-shopping fa-3x mb-3 opacity-50 d-block"></i>
+                    <h6 class="fw-bold mb-1">No hay productos en el carrito</h6>
+                    <p class="small mb-0">Selecciona productos del catálogo para verlos aquí.</p>
+                </div>`;
+            if (totalEl) totalEl.textContent = '$0';
+            return;
+        }
+
+        let subtotalGeneral = 0;
+        const rowsHtml = carrito.map((item, idx) => {
+            const cant = parseInt(item.cantidad, 10) || 0;
+            const precio = parseFloat(item.precio_final) || 0;
+            const sub = cant * precio;
+            subtotalGeneral += sub;
+
+            let nom = item.nombre || '';
+            if (item.tipo_inventario === 'celulares' && nom.startsWith('Celular ')) {
+                nom = nom.replace(/^Celular\s+\S+\s+/i, '');
+            }
+
+            const badges = [];
+            if (item.memoria) badges.push(`<span class="badge bg-dark text-white" style="font-size:0.7rem;">${escapeHtmlVerif(item.memoria)}</span>`);
+            if (item.es_servicio) badges.push(`<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25" style="font-size:0.7rem;">Servicio</span>`);
+            if (item.es_obsequio) badges.push(`<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25" style="font-size:0.7rem;">Obsequio</span>`);
+            if (item.estado_aprobacion === 'pendiente') badges.push(`<span class="badge bg-warning text-dark" style="font-size:0.7rem;">Esperando autorización</span>`);
+            if (item.estado_aprobacion === 'aprobado') badges.push(`<span class="badge bg-success text-white" style="font-size:0.7rem;">Autorizado</span>`);
+            if (item.estado_aprobacion === 'rechazado') badges.push(`<span class="badge bg-danger text-white" style="font-size:0.7rem;">No autorizado</span>`);
+
+            let detalleExtra = '';
+            if (item.tipo_inventario === 'celulares') {
+                const i1 = item.imei ? `IMEI: ${escapeHtmlVerif(item.imei)}` : 'IMEI: N/D';
+                const i2 = item.imei2 ? ` | IMEI 2: ${escapeHtmlVerif(item.imei2)}` : '';
+                detalleExtra = `<div class="small text-muted font-mono mt-0.5" style="font-size:0.75rem;">${i1}${i2}</div>`;
+            } else if (item.sku) {
+                detalleExtra = `<div class="small text-muted font-mono mt-0.5" style="font-size:0.75rem;">SKU: ${escapeHtmlVerif(item.sku)}</div>`;
+            }
+
+            return `
+                <tr>
+                    <td class="text-center text-muted fw-bold align-middle">${idx + 1}</td>
+                    <td class="align-middle">
+                        <div class="fw-bold text-brand-black">${escapeHtmlVerif(nom)}</div>
+                        ${badges.length ? `<div class="d-flex flex-wrap gap-1 mt-1">${badges.join('')}</div>` : ''}
+                        ${detalleExtra}
+                    </td>
+                    <td class="text-center fw-bold align-middle text-nowrap">${cant}</td>
+                    <td class="text-end font-mono align-middle text-nowrap">${formatoCOP(precio)}</td>
+                    <td class="text-end font-mono fw-bold align-middle text-nowrap">${formatoCOP(sub)}</td>
+                    <td class="text-center align-middle">
+                        <button type="button" class="btn btn-sm btn-outline-danger rounded-circle p-0" style="width:28px;height:28px;" title="Quitar del carrito" onclick="quitarItemDesdeVerificacion(${idx})">
+                            <i class="fa-solid fa-trash-can" style="font-size:0.72rem;"></i>
+                        </button>
+                    </td>
+                </tr>`;
+        }).join('');
+
+        let retomasHtml = '';
+        let totalRetomas = 0;
+        if (retomasLista.length > 0) {
+            totalRetomas = retomasLista.reduce((sum, r) => sum + (parseFloat(r.valor_retoma) || 0), 0);
+            const retItems = retomasLista.map(r => `
+                <div class="d-flex justify-content-between align-items-center py-1 retoma-item-row small">
+                    <div>
+                        <strong class="text-danger">${escapeHtmlVerif((r.marca ? r.marca + ' ' : '') + (r.modelo || ''))}</strong>
+                        <span class="text-muted font-mono ms-1">(IMEI: ${escapeHtmlVerif(r.imei1 || 'N/D')})</span>
+                    </div>
+                    <span class="fw-bold text-danger font-mono text-nowrap">-${formatoCOP(r.valor_retoma)}</span>
+                </div>`).join('');
+            retomasHtml = `
+                <div class="mt-3 p-3 rounded-3 retoma-container-box">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="fw-bold text-danger small text-uppercase"><i class="fa-solid fa-recycle me-1"></i> Retomas aplicadas (${retomasLista.length})</span>
+                        <span class="fw-bold text-danger font-mono">-${formatoCOP(totalRetomas)}</span>
+                    </div>
+                    ${retItems}
+                </div>`;
+        }
+
+        const totalFinal = Math.max(0, subtotalGeneral - totalRetomas);
+        if (totalEl) totalEl.textContent = formatoCOP(totalFinal);
+
+        bodyEl.innerHTML = `
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0">
+                    <thead>
+                        <tr class="small text-uppercase text-muted border-bottom">
+                            <th class="text-center" style="width:40px;">#</th>
+                            <th>Producto</th>
+                            <th class="text-center" style="width:70px;">Cant.</th>
+                            <th class="text-end" style="width:120px;">Unitario</th>
+                            <th class="text-end" style="width:125px;">Subtotal</th>
+                            <th class="text-center" style="width:48px;"></th>
+                        </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                </table>
+            </div>
+            ${retomasHtml}
+            <div class="mt-3 pt-2 border-top d-flex flex-column gap-1 small">
+                <div class="d-flex justify-content-between">
+                    <span class="text-muted fw-semibold">Subtotal Productos:</span>
+                    <span class="fw-bold font-mono">${formatoCOP(subtotalGeneral)}</span>
+                </div>
+                ${totalRetomas > 0 ? `
+                <div class="d-flex justify-content-between text-danger">
+                    <span class="fw-semibold">Descuento Retomas:</span>
+                    <span class="fw-bold font-mono">-${formatoCOP(totalRetomas)}</span>
+                </div>` : ''}
+            </div>`;
+    }
+
+    function abrirModalVerificarCarrito() {
+        renderModalVerificarCarrito();
+        const modalEl = document.getElementById('modalVerificarCarrito');
+        if (modalEl) {
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+    }
+
+    function quitarItemDesdeVerificacion(index) {
+        removeCartItem(index);
+        renderModalVerificarCarrito();
     }
 
     let categoriaActivaCaja = 'equipos';
@@ -1991,7 +2191,7 @@
             totalItems += item.cantidad;
 
             const li = document.createElement('li');
-            li.className = 'list-group-item px-3 py-3 border-bottom';
+            li.className = 'list-group-item px-3 py-2 border-bottom';
             li.style.borderColor = 'rgba(255, 255, 255, 0.08)';
             let precioInputState = item.es_obsequio ? 'disabled' : '';
             let isObsequioClass = item.es_obsequio ? 'text-success' : 'checkout-label';

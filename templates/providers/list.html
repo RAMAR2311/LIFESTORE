@@ -14,8 +14,17 @@
 </div>
 
 <div class="card card-custom p-0 shadow-sm border-0">
-    <div class="card-header bg-white border-0 py-3 ps-4">
+    <div class="card-header bg-white border-0 py-3 px-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <h5 class="fw-bold m-0 text-muted">Directorio de Proveedores y Cuentas por Pagar</h5>
+        {% if scoped_branch %}
+        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary rounded-pill px-3 py-2 fw-semibold">
+            <i class="fa-solid fa-location-dot me-1"></i> Estado de cuenta: {{ scoped_branch.nombre }} ({{ scoped_branch.codigo }})
+        </span>
+        {% else %}
+        <span class="badge bg-dark text-white rounded-pill px-3 py-2 fw-semibold">
+            <i class="fa-solid fa-globe me-1"></i> Estado de cuenta consolidado: Todas las Sedes
+        </span>
+        {% endif %}
     </div>
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0 text-center w-100" style="font-size: 0.9rem;">
@@ -46,7 +55,8 @@
                         {% endif %}
                     </td>
                     <td>
-                        {% set saldo = prov.saldo_pendiente %}
+                        {% set resumen_prov = saldos_por_proveedor.get(prov.id) if saldos_por_proveedor else none %}
+                        {% set saldo = resumen_prov.saldo if resumen_prov is not none else prov.saldo_pendiente %}
                         {% if saldo > 0 %}
                             <span class="badge bg-danger rounded-pill px-3 shadow-sm">Deuda: ${{ saldo|cop }}</span>
                         {% elif saldo < 0 %}
@@ -59,6 +69,7 @@
                         <a href="{{ url_for('providers_bp.detail', id=prov.id) }}" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold me-1" title="Ver Estado de Cuenta">
                             <i class="fa-solid fa-folder-open me-1"></i> Ver Cuenta
                         </a>
+                        {% if current_user.rol == 'admin' %}
                         <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-bold me-1" data-bs-toggle="modal" data-bs-target="#modalEditarProveedor{{ prov.id }}" title="Editar Proveedor">
                             <i class="fa-solid fa-pen-to-square me-1"></i> Editar
                         </button>
@@ -68,6 +79,7 @@
                                 <i class="fa-solid fa-trash me-1"></i> Eliminar
                             </button>
                         </form>
+                        {% endif %}
 
                         <!-- Modal Editar Proveedor -->
                         <div class="modal fade text-start" id="modalEditarProveedor{{ prov.id }}" tabindex="-1" aria-hidden="true">

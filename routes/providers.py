@@ -89,14 +89,58 @@ def _guardar_comprobante_pago(file, provider_id, comprobante_anterior=None):
                 pass
     return f"uploads/providers/{filename}"
 
+def _resolve_provider_scope_branch_id():
+    """Retorna el branch_id activo para filtrar cuentas por sede, o None para vista global consolidada."""
+    if current_user.rol in ('vendedor', 'bodega', 'vendedor_bodega'):
+        if current_user.branch_id:
+            return int(current_user.branch_id)
+        b_def = Branch.query.filter_by(activa=True).order_by(Branch.id.asc()).first()
+        return b_def.id if b_def else 1
+
+    active_b = session.get('active_branch_id')
+    if active_b:
+        try:
+            return int(active_b)
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
 @providers_bp.route('/')
 @login_required
 def list_providers():
     if not current_user.tiene_permiso('proveedores'):
         flash('Tu perfil no tiene acceso habilitado a Proveedores.', 'warning')
         return redirect(url_for('celulares_bp.inventario'))
-    proveedores = Provider.query.order_by(Provider.nombre.asc()).all()
-    return render_template('providers/list.html', proveedores=proveedores)
+
+    from sqlalchemy.orm import selectinload, joinedload
+    from models import SaleDetail
+
+    scoped_branch_id = _resolve_provider_scope_branch_id()
+    scoped_branch = Branch.query.get(scoped_branch_id) if scoped_branch_id else None
+
+    proveedores = Provider.query.options(
+        selectinload(Provider.facturas),
+        selectinload(Provider.pagos),
+        selectinload(Provider.ventas).selectinload(Sale.detalles).joinedload(SaleDetail.producto),
+    ).order_by(Provider.nombre.asc()).all()
+
+    saldos_por_proveedor = {}
+    for p in proveedores:
+        tot_fac, tot_ab, saldo = p.calcular_resumen_sede(scoped_branch_id)
+        saldos_por_proveedor[p.id] = {
+            'total_facturado': tot_fac,
+            'total_abonado': tot_ab,
+            'saldo': saldo,
+        }
+
+    return render_template(
+        'providers/list.html',
+        proveedores=proveedores,
+        saldos_por_proveedor=saldos_por_proveedor,
+        scoped_branch_id=scoped_branch_id,
+        scoped_branch=scoped_branch,
+    )
 
 @providers_bp.route('/crear', methods=['POST'])
 @login_required
@@ -160,19 +204,35 @@ def detail(id):
     if not current_user.tiene_permiso('proveedores'):
         flash('Tu perfil no tiene acceso habilitado a Proveedores.', 'warning')
         return redirect(url_for('celulares_bp.inventario'))
-    proveedor = Provider.query.get_or_404(id)
-    # The models use @property to calculate totals automatically.
-    facturas = ProviderInvoice.query.filter_by(provider_id=id).order_by(ProviderInvoice.fecha_factura.desc()).all()
-    pagos = ProviderPayment.query.filter_by(provider_id=id).order_by(ProviderPayment.fecha_pago.desc()).all()
-    
-    from models import Product, SaleDetail
+    from models import Product, SaleDetail, BranchStock, SalePayment
     from sqlalchemy.orm import selectinload, joinedload
     from sqlalchemy import or_
-    
+
+    proveedor = Provider.query.get_or_404(id)
+    scoped_branch_id = _resolve_provider_scope_branch_id()
+    scoped_branch = Branch.query.get(scoped_branch_id) if scoped_branch_id else None
+
+    facturas_q = ProviderInvoice.query.options(
+        joinedload(ProviderInvoice.branch)
+    ).filter_by(provider_id=id)
+    pagos_q = ProviderPayment.query.options(
+        joinedload(ProviderPayment.branch)
+    ).filter_by(provider_id=id)
+
+    if scoped_branch_id is not None:
+        facturas_q = facturas_q.filter(ProviderInvoice.branch_id == scoped_branch_id)
+        pagos_q = pagos_q.filter(ProviderPayment.branch_id == scoped_branch_id)
+
+    facturas = facturas_q.order_by(ProviderInvoice.fecha_factura.desc()).all()
+    pagos = pagos_q.order_by(ProviderPayment.fecha_pago.desc()).all()
+
+    total_facturado_vista, total_abonado_vista, saldo_vista = proveedor.calcular_resumen_sede(scoped_branch_id)
+
     try:
         # Filtrar productos del proveedor excluyendo copias residuales con -EXT o estado 'Enviado'
         celulares_raw = Product.query.options(
-            selectinload(Product.detalles_venta).joinedload(SaleDetail.venta)
+            selectinload(Product.detalles_venta).joinedload(SaleDetail.venta),
+            selectinload(Product.branch_stocks),
         ).filter(
             Product.tipo_inventario.in_(['celulares', 'externos']),
             Product.proveedor.ilike(proveedor.nombre.strip()),
@@ -183,20 +243,27 @@ def detail(id):
         # Mapear ventas asociadas a cada celular (por detalles de venta, ProviderInvoice o por IMEI base)
         celulares = []
         for c in celulares_raw:
+            sale_obj = None
             sale_id = None
             if c.detalles_venta and len(c.detalles_venta) > 0:
+                sale_obj = c.detalles_venta[0].venta
                 sale_id = c.detalles_venta[0].sale_id
-            
+
             clean_imei = (c.imei or '').replace('-EXT', '').strip()
+            inv_match = None
             # 1. Si no lo tiene directamente, buscar en facturas del proveedor generadas con ese IMEI
             if not sale_id and clean_imei and len(clean_imei) >= 6:
                 try:
-                    inv = ProviderInvoice.query.filter(
+                    inv_q = ProviderInvoice.query.filter(
                         ProviderInvoice.provider_id == id,
                         (ProviderInvoice.numero_factura.ilike(f"%{clean_imei}%") | ProviderInvoice.descripcion.ilike(f"%{clean_imei}%"))
-                    ).first()
-                    if inv and inv.sale_id_detected:
-                        sale_id = inv.sale_id_detected
+                    )
+                    if scoped_branch_id is not None:
+                        inv_q = inv_q.filter(ProviderInvoice.branch_id == scoped_branch_id)
+                    inv_match = inv_q.first()
+                    if inv_match and inv_match.sale_id_detected:
+                        sale_id = inv_match.sale_id_detected
+                        sale_obj = Sale.query.get(sale_id)
                 except Exception:
                     pass
 
@@ -204,16 +271,27 @@ def detail(id):
             if not sale_id and clean_imei and len(clean_imei) >= 6:
                 try:
                     other_prod = Product.query.options(
-                        selectinload(Product.detalles_venta)
+                        selectinload(Product.detalles_venta).joinedload(SaleDetail.venta)
                     ).filter(
                         (Product.imei == clean_imei) | (Product.imei == f"{clean_imei}-EXT") | (Product.imei2 == clean_imei),
                         Product.id != c.id
                     ).first()
                     if other_prod and other_prod.detalles_venta and len(other_prod.detalles_venta) > 0:
                         sale_id = other_prod.detalles_venta[0].sale_id
+                        sale_obj = other_prod.detalles_venta[0].venta
                 except Exception:
                     pass
-            
+
+            if scoped_branch_id is not None:
+                en_stock_sede = any(
+                    bs.branch_id == scoped_branch_id and (bs.cantidad or 0) > 0
+                    for bs in (c.branch_stocks or [])
+                )
+                vendido_en_sede = bool(sale_obj and sale_obj.branch_id == scoped_branch_id)
+                facturado_en_sede = bool(inv_match and inv_match.branch_id == scoped_branch_id)
+                if not (en_stock_sede or vendido_en_sede or facturado_en_sede):
+                    continue
+
             c.sale_id_display = sale_id
             celulares.append(c)
 
@@ -222,9 +300,10 @@ def detail(id):
         celulares = []
 
     sucursales = _obtener_locales_con_saldo()
-    active_b_id = session.get('active_branch_id') or current_user.branch_id
+    todas_sucursales = Branch.query.filter_by(activa=True).order_by(Branch.tipo.desc(), Branch.nombre.asc()).all()
+    active_b_id = scoped_branch_id
 
-    # Consecutivo de referencia sugerido según las facturas de este proveedor
+    # Consecutivo de referencia sugerido según las facturas mostradas en este alcance
     refs_numericas = [
         int(str(f.numero_factura).strip())
         for f in facturas
@@ -232,44 +311,52 @@ def detail(id):
     ]
     default_ref_factura = str(max(refs_numericas) + 1) if refs_numericas else str(len(facturas) + 1)
 
-    # Ventas asociadas a este proveedor (para sugerir el último ID Venta / Ticket por defecto y lista rápida)
+    # Ventas asociadas a este proveedor (filtradas por sede cuando aplica)
     ventas_proveedor = []
     default_sale_id = None
     try:
-        from models import SalePayment
         sale_ids_set = set()
         for f in facturas:
             sid = f.sale_id_detected
             if sid:
                 sale_ids_set.add(sid)
 
-        direct_sales = Sale.query.filter_by(provider_id=id).order_by(Sale.id.desc()).limit(25).all()
-        for s in direct_sales:
+        direct_sales_q = Sale.query.filter_by(provider_id=id)
+        if scoped_branch_id is not None:
+            direct_sales_q = direct_sales_q.filter(Sale.branch_id == scoped_branch_id)
+        for s in direct_sales_q.order_by(Sale.id.desc()).limit(25).all():
             sale_ids_set.add(s.id)
 
         prov_name_clean = (proveedor.nombre or '').strip()
         if prov_name_clean:
-            prod_sales = db.session.query(Sale.id).join(
+            prod_sales_q = db.session.query(Sale.id).join(
                 SaleDetail, SaleDetail.sale_id == Sale.id
             ).join(
                 Product, Product.id == SaleDetail.product_id
             ).filter(
                 Product.proveedor.ilike(prov_name_clean)
-            ).order_by(Sale.id.desc()).limit(25).all()
-            for row in prod_sales:
+            )
+            if scoped_branch_id is not None:
+                prod_sales_q = prod_sales_q.filter(Sale.branch_id == scoped_branch_id)
+            for row in prod_sales_q.order_by(Sale.id.desc()).limit(25).all():
                 sale_ids_set.add(row[0])
 
-        pay_sales = db.session.query(SalePayment.sale_id).filter(
+        pay_sales_q = db.session.query(SalePayment.sale_id).join(
+            Sale, Sale.id == SalePayment.sale_id
+        ).filter(
             SalePayment.provider_id == id
-        ).order_by(SalePayment.sale_id.desc()).limit(25).all()
-        for row in pay_sales:
+        )
+        if scoped_branch_id is not None:
+            pay_sales_q = pay_sales_q.filter(Sale.branch_id == scoped_branch_id)
+        for row in pay_sales_q.order_by(SalePayment.sale_id.desc()).limit(25).all():
             if row[0]:
                 sale_ids_set.add(row[0])
 
         if sale_ids_set:
-            ventas_proveedor = Sale.query.filter(
-                Sale.id.in_(list(sale_ids_set))
-            ).order_by(Sale.id.desc()).limit(25).all()
+            ventas_q = Sale.query.filter(Sale.id.in_(list(sale_ids_set)))
+            if scoped_branch_id is not None:
+                ventas_q = ventas_q.filter(Sale.branch_id == scoped_branch_id)
+            ventas_proveedor = ventas_q.order_by(Sale.id.desc()).limit(25).all()
             if ventas_proveedor:
                 default_sale_id = ventas_proveedor[0].id
     except Exception as err_sales:
@@ -281,6 +368,12 @@ def detail(id):
                            pagos=pagos,
                            celulares=celulares,
                            sucursales=sucursales,
+                           todas_sucursales=todas_sucursales,
+                           scoped_branch_id=scoped_branch_id,
+                           scoped_branch=scoped_branch,
+                           total_facturado_vista=total_facturado_vista,
+                           total_abonado_vista=total_abonado_vista,
+                           saldo_vista=saldo_vista,
                            active_b_id=active_b_id,
                            default_ref_factura=default_ref_factura,
                            default_sale_id=default_sale_id,
@@ -289,6 +382,10 @@ def detail(id):
 @providers_bp.route('/<int:id>/invoice', methods=['POST'])
 @login_required
 def add_invoice(id):
+    if not current_user.tiene_permiso('proveedores'):
+        flash('Tu perfil no tiene acceso habilitado a Proveedores.', 'warning')
+        return redirect(url_for('celulares_bp.inventario'))
+
     proveedor = Provider.query.get_or_404(id)
     
     monto_total = _parse_monto_moneda(request.form.get('monto_total', '0'))
@@ -302,10 +399,26 @@ def add_invoice(id):
     
     sale_id_val = request.form.get('sale_id', '').strip()
     sale_id = int(sale_id_val) if sale_id_val and sale_id_val.isdigit() else None
-    if sale_id and not Sale.query.get(sale_id):
+    sale_obj = Sale.query.get(sale_id) if sale_id else None
+    if sale_id and not sale_obj:
         flash(f'La Venta / Ticket #{sale_id} no existe en el sistema. Déjalo vacío o selecciona una venta válida.', 'warning')
         return redirect(url_for('providers_bp.detail', id=id))
-    
+
+    # Resolver sede de la factura (estricta para vendedor/bodega; configurable para admin/coordinador)
+    if current_user.rol in ('vendedor', 'bodega', 'vendedor_bodega'):
+        branch_id = _resolve_provider_scope_branch_id()
+        if sale_obj and sale_obj.branch_id and sale_obj.branch_id != branch_id:
+            flash(f'La Venta / Ticket #{sale_id} pertenece a otra sede y no puedes vincularla desde tu local.', 'danger')
+            return redirect(url_for('providers_bp.detail', id=id))
+    else:
+        branch_id_raw = request.form.get('branch_id', '').strip()
+        if branch_id_raw.isdigit():
+            branch_id = int(branch_id_raw)
+        elif sale_obj and sale_obj.branch_id:
+            branch_id = sale_obj.branch_id
+        else:
+            branch_id = _resolve_provider_scope_branch_id()
+
     filename = None
     if 'comprobante' in request.files:
         file = request.files['comprobante']
@@ -323,6 +436,7 @@ def add_invoice(id):
 
     nueva_factura = ProviderInvoice(
         provider_id=id,
+        branch_id=branch_id,
         sale_id=sale_id,
         monto_total=monto_total,
         numero_factura=numero_factura,
@@ -563,10 +677,18 @@ def edit_invoice(invoice_id):
     
     sale_id_val = request.form.get('sale_id', '').strip()
     sale_id_parsed = int(sale_id_val) if sale_id_val and sale_id_val.isdigit() else None
-    if sale_id_parsed and not Sale.query.get(sale_id_parsed):
+    sale_obj = Sale.query.get(sale_id_parsed) if sale_id_parsed else None
+    if sale_id_parsed and not sale_obj:
         flash(f'La Venta / Ticket #{sale_id_parsed} no existe en el sistema. Déjalo vacío o selecciona una venta válida.', 'warning')
         return redirect(url_for('providers_bp.detail', id=provider_id))
     factura.sale_id = sale_id_parsed
+
+    if 'branch_id' in request.form:
+        branch_id_raw = request.form.get('branch_id', '').strip()
+        if branch_id_raw.isdigit():
+            factura.branch_id = int(branch_id_raw)
+        elif branch_id_raw == '':
+            factura.branch_id = sale_obj.branch_id if (sale_obj and sale_obj.branch_id) else None
 
     if 'comprobante' in request.files:
         file = request.files['comprobante']
@@ -605,6 +727,12 @@ def edit_payment(payment_id):
     pago = ProviderPayment.query.get_or_404(payment_id)
     provider_id = pago.provider_id
     proveedor = Provider.query.get(provider_id)
+
+    if current_user.rol in ('vendedor', 'bodega', 'vendedor_bodega'):
+        scoped_branch_id = _resolve_provider_scope_branch_id()
+        if pago.branch_id != scoped_branch_id:
+            flash('No tienes permiso para modificar abonos de otra sede.', 'danger')
+            return redirect(url_for('providers_bp.detail', id=provider_id))
 
     monto_abonado = _parse_monto_moneda(request.form.get('monto_abonado', '0'))
 
@@ -715,6 +843,12 @@ def upload_payment_receipt(payment_id):
     """Permite adjuntar o reemplazar únicamente la imagen/PDF de comprobante a cualquier abono (nuevo o antiguo)."""
     pago = ProviderPayment.query.get_or_404(payment_id)
     provider_id = pago.provider_id
+
+    if current_user.rol in ('vendedor', 'bodega', 'vendedor_bodega'):
+        scoped_branch_id = _resolve_provider_scope_branch_id()
+        if pago.branch_id != scoped_branch_id:
+            flash('No tienes permiso para modificar comprobantes de otra sede.', 'danger')
+            return redirect(url_for('providers_bp.detail', id=provider_id))
 
     if 'comprobante' not in request.files:
         flash('Debes seleccionar un archivo de comprobante.', 'warning')

@@ -435,6 +435,7 @@ def guardar():
             ref_fac = numero_factura or f"COMPRA-{compra.id:04d}"
             factura_prov = ProviderInvoice(
                 provider_id=provider_id,
+                branch_id=target_branch_id,
                 monto_total=float(total_costo),
                 numero_factura=ref_fac,
                 descripcion=f"Orden de Compra #{compra.id:04d}: " + ", ".join(descripciones_factura_prov)[:220]

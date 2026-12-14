@@ -1133,6 +1133,7 @@ def _w_registrar_venta(args: dict) -> dict:
                         referencia = f"{referencia} (IMEI: {producto.imei})"
                     db.session.add(ProviderInvoice(
                         provider_id=proveedor_obj.id,
+                        branch_id=venta.branch_id,
                         sale_id=venta.id,
                         monto_total=(producto.precio_costo * cantidad),
                         numero_factura=referencia,

@@ -404,21 +404,50 @@
         renderizarTabla();
     }
 
-    function actualizarCantidad(index, val) {
+    function actualizarCantidad(index, val, clampMin = false) {
+        if (!itemsCompra[index]) return;
         if (itemsCompra[index].tipo_inventario === 'celulares') {
             itemsCompra[index].cantidad = 1;
             renderizarTotales();
             return;
         }
-        const qty = parseInt(val) || 1;
-        itemsCompra[index].cantidad = qty > 0 ? qty : 1;
+        const parsed = parseInt(val, 10);
+        if (!isNaN(parsed) && parsed > 0) {
+            itemsCompra[index].cantidad = parsed;
+        } else if (clampMin) {
+            itemsCompra[index].cantidad = 1;
+            const cantInp = document.querySelector(`.compra-cant-input[data-compra-idx="${index}"]`);
+            if (cantInp) cantInp.value = '1';
+        } else {
+            itemsCompra[index].cantidad = 0;
+        }
         renderizarTotales();
     }
 
     function actualizarCosto(index, val) {
-        const costo = (window.parseCOP ? window.parseCOP(val) : parseFloat(String(val || '').replace(/\./g, ''))) || 0;
+        if (!itemsCompra[index]) return;
+        const rawDigits = String(val || '').replace(/\D/g, '');
+        const costo = rawDigits !== '' ? parseInt(rawDigits, 10) : 0;
         itemsCompra[index].costo_unitario = costo >= 0 ? costo : 0;
         renderizarTotales();
+    }
+
+    function sincronizarItemsCompraDesdeDOM() {
+        document.querySelectorAll('.compra-costo-input').forEach(inp => {
+            const idx = parseInt(inp.dataset.compraIdx, 10);
+            if (!isNaN(idx) && itemsCompra[idx]) {
+                const rawDigits = String(inp.value || '').replace(/\D/g, '');
+                itemsCompra[idx].costo_unitario = rawDigits !== '' ? parseInt(rawDigits, 10) : 0;
+            }
+        });
+        document.querySelectorAll('.compra-cant-input').forEach(inp => {
+            const idx = parseInt(inp.dataset.compraIdx, 10);
+            if (!isNaN(idx) && itemsCompra[idx] && itemsCompra[idx].tipo_inventario !== 'celulares') {
+                const parsed = parseInt(inp.value, 10);
+                itemsCompra[idx].cantidad = (!isNaN(parsed) && parsed > 0) ? parsed : 1;
+            }
+        });
+        actualizarHiddenInput();
     }
 
     function actualizarImei(index, campo, val) {
@@ -477,18 +506,23 @@
                             <span class="badge bg-secondary font-mono fw-bold px-3 py-2" title="Unidad única por Serial/IMEI">1 ud</span>
                             <input type="hidden" value="1">
                         ` : `
-                            <input type="number" class="form-control text-center font-mono fw-bold" 
-                                   min="1" value="${it.cantidad}" 
-                                   onchange="actualizarCantidad(${idx}, this.value)"
-                                   onkeyup="actualizarCantidad(${idx}, this.value)">
+                            <input type="number" class="form-control text-center font-mono fw-bold compra-cant-input"
+                                   data-compra-idx="${idx}"
+                                   min="1" value="${it.cantidad}"
+                                   oninput="actualizarCantidad(${idx}, this.value, false)"
+                                   onchange="actualizarCantidad(${idx}, this.value, true)"
+                                   onfocus="this.select()">
                         `}
                     </td>
                     <td>
                         <div class="input-group input-group-sm">
                             <span class="input-group-text bg-white">$</span>
-                            <input type="text" inputmode="numeric" class="form-control text-end font-mono cop-miles-input" 
-                                   value="${Math.round(it.costo_unitario || 0)}" 
-                                   onchange="actualizarCosto(${idx}, this.value)">
+                            <input type="text" inputmode="numeric" class="form-control text-end font-mono cop-miles-input compra-costo-input"
+                                   data-compra-idx="${idx}"
+                                   value="${formatCOP(it.costo_unitario || 0)}"
+                                   oninput="actualizarCosto(${idx}, this.value)"
+                                   onchange="actualizarCosto(${idx}, this.value)"
+                                   onfocus="this.select()">
                         </div>
                     </td>
                     <td class="text-end font-mono fw-bold price-display" id="subtotal_${idx}">
@@ -918,6 +952,12 @@
     // Inicializar estado según selección previa
     document.addEventListener('DOMContentLoaded', () => {
         cambiarTipoInventario(tipoSelect.value);
+        const formCompra = document.getElementById('formCompra');
+        if (formCompra) {
+            formCompra.addEventListener('submit', () => {
+                sincronizarItemsCompraDesdeDOM();
+            });
+        }
     });
 </script>
 
