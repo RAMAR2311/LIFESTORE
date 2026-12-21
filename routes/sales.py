@@ -1670,7 +1670,7 @@ def catalogo():
             estado_op = 'MANEO'
             estado_label = 'En Maneo / Préstamo'
             estado_badge = 'warning'
-            estado_detalle = f"Prestado a: {c.maneo_activo.local_receptor or 'Local'}"
+            estado_detalle = f"Prestado a: {c.maneo_activo.local_vecino or 'Local'}"
         elif c.cambio_activo:
             estado_op = 'CAMBIO'
             estado_label = 'En Trámite de Cambio'
