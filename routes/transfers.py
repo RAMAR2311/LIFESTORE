@@ -120,16 +120,23 @@ def nuevo():
                 
                 prod = Product.query.get(pid)
                 prod_nombre = prod.nombre if prod else f'Producto #{pid}'
+                es_equipo_unico = bool(
+                    prod and (
+                        prod.tipo_inventario == 'celulares'
+                        or (prod.imei and str(prod.imei).strip())
+                        or (prod.imei2 and str(prod.imei2).strip())
+                    )
+                )
 
-                if prod and prod.soporte_activo:
+                if es_equipo_unico and prod.soporte_activo:
                     db.session.rollback()
                     flash(f'No se puede trasladar "{prod_nombre}" porque está en SOPORTE TÉCNICO ({prod.soporte_activo.estado}).', 'danger')
                     return redirect(url_for('transfers_bp.nuevo'))
-                if prod and prod.maneo_activo:
+                if es_equipo_unico and prod.maneo_activo:
                     db.session.rollback()
                     flash(f'No se puede trasladar "{prod_nombre}" porque está en MANEO activo ({prod.maneo_activo.local_vecino}).', 'danger')
                     return redirect(url_for('transfers_bp.nuevo'))
-                if prod and prod.cambio_activo:
+                if es_equipo_unico and prod.cambio_activo:
                     db.session.rollback()
                     flash(f'No se puede trasladar "{prod_nombre}" porque está en proceso de CAMBIO pendiente.', 'danger')
                     return redirect(url_for('transfers_bp.nuevo'))

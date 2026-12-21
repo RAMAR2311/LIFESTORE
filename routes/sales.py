@@ -128,17 +128,23 @@ def procesar_venta():
                 if not producto_check:
                     return jsonify({'error': f"El producto con ID {prod_id} no existe."}), 400
 
-                if producto_check.soporte_activo:
+                es_equipo_unico = (
+                    producto_check.tipo_inventario == 'celulares'
+                    or bool((producto_check.imei or '').strip())
+                    or bool((producto_check.imei2 or '').strip())
+                )
+
+                if es_equipo_unico and producto_check.soporte_activo:
                     return jsonify({
                         'error': f"Operación cancelada: El equipo '{producto_check.modelo_celular or producto_check.nombre}' (IMEI: {producto_check.imei}) está en SOPORTE TÉCNICO. No puede ser vendido."
                     }), 400
 
-                if producto_check.maneo_activo:
+                if es_equipo_unico and producto_check.maneo_activo:
                     return jsonify({
                         'error': f"Operación cancelada: El equipo '{producto_check.modelo_celular or producto_check.nombre}' (IMEI: {producto_check.imei}) está en MANEO ({producto_check.maneo_activo.local_vecino}). No puede ser vendido."
                     }), 400
 
-                if producto_check.cambio_activo:
+                if es_equipo_unico and producto_check.cambio_activo:
                     partner_n = producto_check.cambio_activo.partner.nombre if producto_check.cambio_activo.partner else 'Tercero'
                     return jsonify({
                         'error': f"Operación cancelada: El equipo '{producto_check.modelo_celular or producto_check.nombre}' (IMEI: {producto_check.imei}) está en proceso de CAMBIO con {partner_n}. No puede ser vendido."
@@ -766,19 +772,26 @@ def api_buscar_producto(sku):
         else:
             return jsonify({'error': 'Código SKU o IMEI no encontrado en el sistema'}), 404
 
-    # Validación Estricta: Celulares en Soporte Técnico o Maneo no se pueden facturar en caja
-    if producto.soporte_activo:
+    # Validación Estricta: Equipos únicos (celulares / con IMEI) en Soporte, Maneo o Cambio no se pueden facturar en caja.
+    # Accesorios/productos multi-unidad sin IMEI sí pueden vender las unidades libres restantes en stock.
+    es_equipo_unico = (
+        producto.tipo_inventario == 'celulares'
+        or bool((producto.imei or '').strip())
+        or bool((producto.imei2 or '').strip())
+    )
+
+    if es_equipo_unico and producto.soporte_activo:
         tec_nom = producto.soporte_activo.technician.nombre if producto.soporte_activo.technician else 'en revisión'
         return jsonify({
             'error': f"El celular '{producto.modelo_celular or producto.nombre}' (IMEI: {producto.imei}) se encuentra actualmente en SOPORTE TÉCNICO ({producto.soporte_activo.tipo_arreglo} con {tec_nom}). No está disponible para facturar."
         }), 400
 
-    if producto.maneo_activo:
+    if es_equipo_unico and producto.maneo_activo:
         return jsonify({
             'error': f"El celular '{producto.modelo_celular or producto.nombre}' (IMEI: {producto.imei}) se encuentra prestado a '{producto.maneo_activo.local_vecino}' (Maneo). No está disponible para facturar."
         }), 400
 
-    if producto.cambio_activo:
+    if es_equipo_unico and producto.cambio_activo:
         partner_n = producto.cambio_activo.partner.nombre if producto.cambio_activo.partner else 'Tercero'
         return jsonify({
             'error': f"El celular '{producto.modelo_celular or producto.nombre}' (IMEI: {producto.imei}) se encuentra en proceso de CAMBIO con {partner_n}. No está disponible para facturar."
