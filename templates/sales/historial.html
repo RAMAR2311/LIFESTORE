@@ -515,6 +515,11 @@
                             <a href="{{ url_for('sales_bp.imprimir_ticket', sale_id=venta.id) }}" target="_blank" class="btn btn-pink btn-sm rounded-pill px-3 fw-bold shadow-sm w-100">
                                 <i class="fa-solid fa-receipt me-1"></i> Ver Recibo
                             </a>
+                            {% if current_user.tiene_permiso('facturacion_operador') %}
+                            <a href="{{ url_for('custom_invoices_bp.duplicar_venta', sale_id=venta.id) }}" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-bold shadow-sm w-100" title="Duplicar en Factura de Operador (sin afectar ventas)">
+                                <i class="fa-solid fa-file-invoice me-1"></i> Factura IMEI
+                            </a>
+                            {% endif %}
                             
                             {% if current_user.rol == 'admin' %}
                             <button type="button" class="btn btn-dark btn-sm rounded-pill px-3 fw-bold shadow-sm w-100" data-bs-toggle="modal" data-bs-target="#costModal{{ venta.id }}">

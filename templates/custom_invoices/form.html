@@ -1,0 +1,427 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="fw-bolder m-0 text-brand-black">
+            <i class="fa-solid fa-file-invoice text-primary me-2"></i>
+            {% if modo == 'editar' %}Editar Factura {{ data.numero_factura }}
+            {% elif modo == 'duplicar_venta' %}Duplicar Venta {{ data.source_numero_factura }} en Factura
+            {% else %}Nueva Factura de Operador (IMEI){% endif %}
+        </h2>
+        <span class="text-muted small">
+            Documento independiente con encabezado de <strong>Factura</strong>. No altera ventas reales, inventario, comisiones ni caja.
+        </span>
+    </div>
+    <div>
+        <a href="{{ url_for('custom_invoices_bp.index') }}" class="btn btn-outline-secondary rounded-pill px-3 fw-bold">
+            <i class="fa-solid fa-arrow-left me-1"></i> Volver al Listado
+        </a>
+    </div>
+</div>
+
+{% if modo != 'editar' %}
+<!-- Herramientas rápidas para jalar cliente o equipo del inventario sin afectar stock -->
+<div class="card card-custom border shadow-sm p-3 mb-4 bg-light">
+    <div class="row g-3">
+        <div class="col-12 col-lg-6">
+            <label class="form-label small fw-bold text-primary mb-1">
+                <i class="fa-solid fa-user-magnifying-glass me-1"></i> Buscar Cliente Existente (Autocompletar)
+            </label>
+            <div class="position-relative">
+                <input type="text" id="buscadorClienteInput" class="form-control form-control-sm" placeholder="Escribe nombre, cédula o teléfono del cliente..." autocomplete="off">
+                <div id="resultadosClienteDropdown" class="list-group position-absolute w-100 shadow-lg d-none" style="z-index: 1050; max-height: 220px; overflow-y: auto;"></div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-6">
+            <label class="form-label small fw-bold text-success mb-1">
+                <i class="fa-solid fa-mobile-screen-button me-1"></i> Jalar Celular / IMEI del Inventario (Solo lectura)
+            </label>
+            <div class="position-relative">
+                <input type="text" id="buscadorEquipoInput" class="form-control form-control-sm" placeholder="Escribe IMEI o referencia (ej. iPhone 14 Pro)..." autocomplete="off">
+                <div id="resultadosEquipoDropdown" class="list-group position-absolute w-100 shadow-lg d-none" style="z-index: 1050; max-height: 220px; overflow-y: auto;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<form method="POST" action="{{ url_for('custom_invoices_bp.editar', invoice_id=data.id) if modo == 'editar' else url_for('custom_invoices_bp.nueva') }}" id="formFacturaOperador">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="source_sale_id" value="{{ data.source_sale_id or '' }}">
+    <input type="hidden" name="source_numero_factura" value="{{ data.source_numero_factura or '' }}">
+    <input type="hidden" name="emisor_logo_url" id="emisorLogoUrlInput" value="{{ data.emisor_logo_url or '' }}">
+
+    <div class="row g-3 mb-4">
+        <!-- BLOQUE 1: ENCABEZADO Y SEDE EMISORA -->
+        <div class="col-12 col-lg-6">
+            <div class="card card-custom border shadow-sm p-3 h-100">
+                <h6 class="fw-bolder text-uppercase text-muted small border-bottom pb-2 mb-3">
+                    <i class="fa-solid fa-building me-1 text-primary"></i> 1. Encabezado de Factura y Emisor
+                </h6>
+                <div class="row g-2">
+                    <div class="col-12 col-sm-6">
+                        <label class="form-label small fw-bold mb-1">Título del Documento *</label>
+                        <input type="text" name="titulo_documento" class="form-control form-control-sm fw-bold" value="{{ data.titulo_documento }}" list="titulosSugeridos" required>
+                        <datalist id="titulosSugeridos">
+                            <option value="FACTURA DE VENTA">
+                            <option value="FACTURA">
+                            <option value="FACTURA COMERCIAL">
+                        </datalist>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label class="form-label small fw-bold mb-1">Número de Factura *</label>
+                        <input type="text" name="numero_factura" class="form-control form-control-sm fw-bold font-monospace" value="{{ data.numero_factura }}" required>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label class="form-label small fw-bold mb-1">Sede (Prellenar datos)</label>
+                        <select name="branch_id" id="selectBranchFactura" class="form-select form-select-sm" onchange="aplicarDatosSucursal(this)">
+                            <option value="">-- Personalizado / Manual --</option>
+                            {% for s in sucursales %}
+                            <option value="{{ s.id }}"
+                                    data-nombre="{{ (s.nombre_comercial or s.nombre)|upper }}"
+                                    data-nit="{{ s.nit or '' }}"
+                                    data-direccion="{{ s.direccion or '' }}"
+                                    data-telefono="{{ s.telefono or '' }}"
+                                    data-resolucion="{{ s.resolucion_dian or '' }}"
+                                    data-logo="{{ s.logo_url or '' }}"
+                                    {% if data.branch_id == s.id %}selected{% endif %}>
+                                {{ s.nombre }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label class="form-label small fw-bold mb-1">Fecha y Hora de Emisión *</label>
+                        <input type="datetime-local" name="fecha_emision" class="form-control form-control-sm" value="{{ data.fecha_emision }}" required>
+                    </div>
+                    <div class="col-12 col-sm-7">
+                        <label class="form-label small fw-bold mb-1">Razón Social / Nombre Comercial *</label>
+                        <input type="text" name="emisor_nombre" id="emisorNombreInput" class="form-control form-control-sm" value="{{ data.emisor_nombre }}" required>
+                    </div>
+                    <div class="col-12 col-sm-5">
+                        <label class="form-label small fw-bold mb-1">NIT / CC Emisor</label>
+                        <input type="text" name="emisor_nit" id="emisorNitInput" class="form-control form-control-sm" value="{{ data.emisor_nit }}">
+                    </div>
+                    <div class="col-12 col-sm-7">
+                        <label class="form-label small fw-bold mb-1">Dirección Emisor</label>
+                        <input type="text" name="emisor_direccion" id="emisorDireccionInput" class="form-control form-control-sm" value="{{ data.emisor_direccion }}">
+                    </div>
+                    <div class="col-12 col-sm-5">
+                        <label class="form-label small fw-bold mb-1">Teléfono Emisor</label>
+                        <input type="text" name="emisor_telefono" id="emisorTelefonoInput" class="form-control form-control-sm" value="{{ data.emisor_telefono }}">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold mb-1">Texto Resolución / Régimen (Opcional)</label>
+                        <input type="text" name="emisor_resolucion" id="emisorResolucionInput" class="form-control form-control-sm" value="{{ data.emisor_resolucion }}" placeholder="Ej: Régimen Simplificado / No responsable de IVA...">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- BLOQUE 2: DATOS DEL CLIENTE Y PAGO -->
+        <div class="col-12 col-lg-6">
+            <div class="card card-custom border shadow-sm p-3 h-100">
+                <h6 class="fw-bolder text-uppercase text-muted small border-bottom pb-2 mb-3">
+                    <i class="fa-solid fa-user me-1 text-primary"></i> 2. Datos del Cliente y Operación
+                </h6>
+                <div class="row g-2">
+                    <div class="col-12 col-sm-7">
+                        <label class="form-label small fw-bold mb-1">Nombre Completo / Razón Social *</label>
+                        <input type="text" name="cliente_nombre" id="clienteNombreInput" class="form-control form-control-sm" value="{{ data.cliente_nombre }}" placeholder="Ej: Juan Pablo Rodríguez" required>
+                    </div>
+                    <div class="col-12 col-sm-5">
+                        <label class="form-label small fw-bold mb-1">C.C. / NIT Cliente *</label>
+                        <input type="text" name="cliente_documento" id="clienteDocumentoInput" class="form-control form-control-sm" value="{{ data.cliente_documento }}" placeholder="Ej: 1012345678" required>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label class="form-label small fw-bold mb-1">Teléfono / WhatsApp</label>
+                        <input type="text" name="cliente_telefono" id="clienteTelefonoInput" class="form-control form-control-sm" value="{{ data.cliente_telefono }}" placeholder="Ej: 3001234567">
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <label class="form-label small fw-bold mb-1">Correo Electrónico</label>
+                        <input type="email" name="cliente_email" id="clienteEmailInput" class="form-control form-control-sm" value="{{ data.cliente_email }}" placeholder="correo@ejemplo.com">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-bold mb-1">Dirección del Cliente</label>
+                        <input type="text" name="cliente_direccion" id="clienteDireccionInput" class="form-control form-control-sm" value="{{ data.cliente_direccion }}" placeholder="Ej: Cra 15 # 80-20, Bogotá">
+                    </div>
+                    <div class="col-12 col-sm-4">
+                        <label class="form-label small fw-bold mb-1">Forma de Pago</label>
+                        <input type="text" name="metodo_pago" class="form-control form-control-sm" value="{{ data.metodo_pago }}" list="metodosPagoSugeridos">
+                        <datalist id="metodosPagoSugeridos">
+                            <option value="Efectivo">
+                            <option value="Transferencia Bancolombia">
+                            <option value="Nequi">
+                            <option value="Bold / Datáfono">
+                            <option value="Sistecrédito">
+                            <option value="Addi">
+                        </datalist>
+                    </div>
+                    <div class="col-12 col-sm-4">
+                        <label class="form-label small fw-bold mb-1">Cajero / Factura</label>
+                        <input type="text" name="cajero_nombre" class="form-control form-control-sm" value="{{ data.cajero_nombre }}">
+                    </div>
+                    <div class="col-12 col-sm-4">
+                        <label class="form-label small fw-bold mb-1">Asesor (Opcional)</label>
+                        <input type="text" name="asesor_nombre" class="form-control form-control-sm" value="{{ data.asesor_nombre }}">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BLOQUE 3: EQUIPOS / ÍTEMS CON IMEI -->
+    <div class="card card-custom border shadow-sm p-3 mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom pb-2 mb-3">
+            <h6 class="fw-bolder text-uppercase text-muted small m-0">
+                <i class="fa-solid fa-mobile-screen me-1 text-primary"></i> 3. Equipos / Productos e IMEI para Validación
+            </h6>
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold" onclick="agregarFilaItem()">
+                <i class="fa-solid fa-plus me-1"></i> Agregar Equipo / Ítem
+            </button>
+        </div>
+
+        <div id="contenedorItemsFactura" class="d-flex flex-column gap-3">
+            <!-- Filas renderizadas por JS desde JSON inicial -->
+        </div>
+
+        <div class="d-flex justify-content-end align-items-center gap-3 pt-3 mt-3 border-top">
+            <span class="text-muted fw-bold text-uppercase small">Total Factura:</span>
+            <span class="fs-3 fw-bolder text-primary font-monospace" id="totalFacturaDisplay">$0</span>
+        </div>
+    </div>
+
+    <!-- BLOQUE 4: OBSERVACIONES Y GARANTÍA -->
+    <div class="card card-custom border shadow-sm p-3 mb-4">
+        <div class="row g-3">
+            <div class="col-12 col-md-5">
+                <label class="form-label small fw-bold mb-1">Observaciones (Opcional)</label>
+                <textarea name="observaciones" rows="3" class="form-control form-control-sm" placeholder="Ej: Equipo entregado con caja original, validación IMEI operador...">{{ data.observaciones }}</textarea>
+            </div>
+            <div class="col-12 col-md-7">
+                <label class="form-label small fw-bold mb-1">Términos de Garantía al Pie de Factura</label>
+                <textarea name="garantia_texto" rows="3" class="form-control form-control-sm">{{ data.garantia_texto }}</textarea>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex justify-content-end gap-2 flex-wrap mb-5">
+        <button type="submit" name="accion_post" value="lista" class="btn btn-outline-dark rounded-pill px-4 py-2 fw-bold">
+            <i class="fa-solid fa-floppy-disk me-1"></i> Guardar y Volver al Listado
+        </button>
+        <button type="submit" name="accion_post" value="imprimir" class="btn btn-primary rounded-pill px-5 py-2 fw-bold shadow">
+            <i class="fa-solid fa-print me-1"></i> Guardar y Ver Factura
+        </button>
+    </div>
+</form>
+
+<script type="application/json" id="initialItemsJson">{{ data.get('items', [])|tojson }}</script>
+<script>
+function formatearCOP(val) {
+    const num = Math.round(Number(val) || 0);
+    return '$' + new Intl.NumberFormat('es-CO').format(num);
+}
+
+function escapeAttr(val) {
+    return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function aplicarDatosSucursal(selectEl) {
+    const opt = selectEl.options[selectEl.selectedIndex];
+    if (!opt || !opt.value) return;
+    document.getElementById('emisorNombreInput').value = opt.dataset.nombre || '';
+    document.getElementById('emisorNitInput').value = opt.dataset.nit || '';
+    document.getElementById('emisorDireccionInput').value = opt.dataset.direccion || '';
+    document.getElementById('emisorTelefonoInput').value = opt.dataset.telefono || '';
+    document.getElementById('emisorResolucionInput').value = opt.dataset.resolucion || '';
+    document.getElementById('emisorLogoUrlInput').value = opt.dataset.logo || '';
+}
+
+function recalcularTotal() {
+    let total = 0;
+    document.querySelectorAll('#contenedorItemsFactura .item-row-card').forEach(card => {
+        const cant = parseInt(card.querySelector('.inp-cant').value, 10) || 1;
+        const rawPrecio = (card.querySelector('.inp-precio').value || '').replace(/[^\d]/g, '');
+        const precio = parseInt(rawPrecio, 10) || 0;
+        const sub = cant * precio;
+        total += sub;
+        card.querySelector('.lbl-subtotal').textContent = formatearCOP(sub);
+    });
+    document.getElementById('totalFacturaDisplay').textContent = formatearCOP(total);
+}
+
+function agregarFilaItem(item = {}) {
+    const cont = document.getElementById('contenedorItemsFactura');
+    const div = document.createElement('div');
+    div.className = 'item-row-card border rounded-3 p-3 bg-light position-relative';
+    div.innerHTML = `
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-md-5">
+                <label class="form-label small fw-bold mb-1">Descripción / Producto *</label>
+                <input type="text" name="item_descripcion[]" class="form-control form-control-sm fw-bold" value="${escapeAttr(item.descripcion)}" placeholder="Ej: APPLE IPHONE 14 PRO 256GB MORADO" required>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">Marca</label>
+                <input type="text" name="item_marca[]" class="form-control form-control-sm" value="${escapeAttr(item.marca)}" placeholder="Apple">
+            </div>
+            <div class="col-6 col-md-3">
+                <label class="form-label small fw-bold mb-1">Referencia / Modelo</label>
+                <input type="text" name="item_modelo[]" class="form-control form-control-sm" value="${escapeAttr(item.modelo)}" placeholder="iPhone 14 Pro">
+            </div>
+            <div class="col-12 col-md-2 text-md-end">
+                <button type="button" class="btn btn-sm btn-outline-danger rounded-pill px-3 w-100" onclick="eliminarFilaItem(this)">
+                    <i class="fa-solid fa-trash me-1"></i> Quitar
+                </button>
+            </div>
+
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">Capacidad</label>
+                <input type="text" name="item_capacidad[]" class="form-control form-control-sm" value="${escapeAttr(item.capacidad)}" placeholder="256GB">
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label small fw-bold mb-1">Color</label>
+                <input type="text" name="item_color[]" class="form-control form-control-sm" value="${escapeAttr(item.color)}" placeholder="Morado">
+            </div>
+            <div class="col-12 col-md-3">
+                <label class="form-label small fw-bold mb-1">IMEI 1 / Serial</label>
+                <input type="text" name="item_imei1[]" class="form-control form-control-sm font-monospace" value="${escapeAttr(item.imei1)}" placeholder="35...">
+            </div>
+            <div class="col-12 col-md-2">
+                <label class="form-label small fw-bold mb-1">IMEI 2 (Opcional)</label>
+                <input type="text" name="item_imei2[]" class="form-control form-control-sm font-monospace" value="${escapeAttr(item.imei2)}" placeholder="35...">
+            </div>
+            <input type="hidden" name="item_sku[]" value="${escapeAttr(item.sku)}">
+            <div class="col-4 col-md-1">
+                <label class="form-label small fw-bold mb-1">Cant.</label>
+                <input type="number" min="1" name="item_cantidad[]" class="form-control form-control-sm inp-cant" value="${item.cantidad || 1}" oninput="recalcularTotal()">
+            </div>
+            <div class="col-8 col-md-2">
+                <label class="form-label small fw-bold mb-1">Precio Unitario ($)</label>
+                <input type="text" inputmode="numeric" name="item_precio[]" class="form-control form-control-sm font-monospace fw-bold inp-precio" value="${item.precio_unitario || 0}" oninput="recalcularTotal()">
+            </div>
+        </div>
+        <div class="text-end mt-2 small text-muted">
+            Subtotal ítem: <strong class="text-dark font-monospace lbl-subtotal">$0</strong>
+        </div>
+    `;
+    cont.appendChild(div);
+    recalcularTotal();
+}
+
+function eliminarFilaItem(btn) {
+    const cards = document.querySelectorAll('#contenedorItemsFactura .item-row-card');
+    if (cards.length <= 1) {
+        alert('La factura debe tener al menos un equipo o producto.');
+        return;
+    }
+    btn.closest('.item-row-card').remove();
+    recalcularTotal();
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    const initial = JSON.parse(document.getElementById('initialItemsJson').textContent || '[]');
+    if (initial.length) {
+        initial.forEach(it => agregarFilaItem(it));
+    } else {
+        agregarFilaItem({});
+    }
+
+    const inpCli = document.getElementById('buscadorClienteInput');
+    const dropCli = document.getElementById('resultadosClienteDropdown');
+    if (inpCli && dropCli) {
+        let tCli = null;
+        inpCli.addEventListener('input', function () {
+            clearTimeout(tCli);
+            const q = this.value.trim();
+            if (q.length < 2) {
+                dropCli.classList.add('d-none');
+                return;
+            }
+            tCli = setTimeout(async () => {
+                const res = await fetch(`{{ url_for('custom_invoices_bp.api_buscar_cliente') }}?q=${encodeURIComponent(q)}`);
+                const data = await res.json();
+                dropCli.innerHTML = '';
+                if (!data.clientes || !data.clientes.length) {
+                    dropCli.classList.add('d-none');
+                    return;
+                }
+                data.clientes.forEach(c => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'list-group-item list-group-item-action small';
+                    btn.innerHTML = `<strong>${escapeAttr(c.nombre)}</strong> <span class="text-muted">(${escapeAttr(c.documento)})</span>`;
+                    btn.addEventListener('click', () => {
+                        document.getElementById('clienteNombreInput').value = c.nombre || '';
+                        document.getElementById('clienteDocumentoInput').value = c.documento || '';
+                        document.getElementById('clienteTelefonoInput').value = c.telefono || '';
+                        document.getElementById('clienteEmailInput').value = c.email || '';
+                        document.getElementById('clienteDireccionInput').value = c.direccion || '';
+                        dropCli.classList.add('d-none');
+                        inpCli.value = '';
+                    });
+                    dropCli.appendChild(btn);
+                });
+                dropCli.classList.remove('d-none');
+            }, 250);
+        });
+    }
+
+    const inpEq = document.getElementById('buscadorEquipoInput');
+    const dropEq = document.getElementById('resultadosEquipoDropdown');
+    if (inpEq && dropEq) {
+        let tEq = null;
+        inpEq.addEventListener('input', function () {
+            clearTimeout(tEq);
+            const q = this.value.trim();
+            if (q.length < 2) {
+                dropEq.classList.add('d-none');
+                return;
+            }
+            tEq = setTimeout(async () => {
+                const res = await fetch(`{{ url_for('custom_invoices_bp.api_buscar_equipo') }}?q=${encodeURIComponent(q)}`);
+                const data = await res.json();
+                dropEq.innerHTML = '';
+                if (!data.equipos || !data.equipos.length) {
+                    dropEq.classList.add('d-none');
+                    return;
+                }
+                data.equipos.forEach(eq => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'list-group-item list-group-item-action small';
+                    btn.innerHTML = `<strong>${escapeAttr(eq.descripcion)}</strong> <div class="font-monospace text-muted" style="font-size:0.74rem;">IMEI: ${escapeAttr(eq.imei1 || 'N/A')} · ${formatearCOP(eq.precio)}</div>`;
+                    btn.addEventListener('click', () => {
+                        const firstCard = document.querySelector('#contenedorItemsFactura .item-row-card');
+                        const firstDesc = firstCard ? firstCard.querySelector('input[name="item_descripcion[]"]').value.trim() : 'X';
+                        if (firstCard && !firstDesc) {
+                            firstCard.remove();
+                        }
+                        agregarFilaItem({
+                            cantidad: 1,
+                            sku: eq.sku,
+                            descripcion: eq.descripcion,
+                            marca: eq.marca,
+                            modelo: eq.modelo,
+                            capacidad: eq.capacidad,
+                            color: eq.color,
+                            imei1: eq.imei1,
+                            imei2: eq.imei2,
+                            precio_unitario: eq.precio,
+                        });
+                        dropEq.classList.add('d-none');
+                        inpEq.value = '';
+                    });
+                    dropEq.appendChild(btn);
+                });
+                dropEq.classList.remove('d-none');
+            }, 250);
+        });
+    }
+});
+</script>
+{% endblock %}

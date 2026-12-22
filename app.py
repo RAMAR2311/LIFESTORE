@@ -189,6 +189,10 @@ def create_app():
     from routes.legal import legal_bp
     app.register_blueprint(legal_bp, url_prefix='/legal')
 
+    # Registro de Blueprint Facturas Operador (IMEI) - Independiente de ventas reales
+    from routes.custom_invoices import custom_invoices_bp
+    app.register_blueprint(custom_invoices_bp, url_prefix='/facturas-operador')
+
 
     @app.template_filter('cop')
     def cop_filter(value):

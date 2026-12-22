@@ -167,9 +167,16 @@
                         </td>
                         {% endif %}
                         <td class="text-center pe-3">
-                            <a href="{{ url_for('sales_bp.imprimir_ticket', sale_id=v.id_venta) }}" target="_blank" class="btn btn-sm btn-outline-dark rounded-pill px-3 shadow-sm text-nowrap" title="Ver Factura / Recibo">
-                                <i class="fa-solid fa-receipt me-1"></i> Recibo
-                            </a>
+                            <div class="d-flex justify-content-center gap-1 flex-wrap">
+                                <a href="{{ url_for('sales_bp.imprimir_ticket', sale_id=v.id_venta) }}" target="_blank" class="btn btn-sm btn-outline-dark rounded-pill px-3 shadow-sm text-nowrap" title="Ver Factura / Recibo">
+                                    <i class="fa-solid fa-receipt me-1"></i> Recibo
+                                </a>
+                                {% if current_user.tiene_permiso('facturacion_operador') %}
+                                <a href="{{ url_for('custom_invoices_bp.duplicar_venta', sale_id=v.id_venta) }}" class="btn btn-sm btn-outline-primary rounded-pill px-2 shadow-sm text-nowrap" title="Duplicar como Factura de Venta (Operador)">
+                                    <i class="fa-solid fa-file-invoice"></i>
+                                </a>
+                                {% endif %}
+                            </div>
                         </td>
                     </tr>
                     {% else %}

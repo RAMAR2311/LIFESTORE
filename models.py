@@ -231,6 +231,7 @@ CATALOGO_PERMISOS_SISTEMA = [
             ('catalogo_celulares', 'Catálogo Celulares'),
             ('historial_ventas', 'Historial de Ventas'),
             ('ventas_hoy', 'Ventas del Día'),
+            ('facturacion_operador', 'Facturas Operador (IMEI)'),
             ('directorio_clientes', 'Directorio Clientes'),
             ('abrir_turno', 'Abrir Turno Caja'),
             ('arqueo_cierre', 'Arqueo & Cierre'),
@@ -294,6 +295,7 @@ PERMISOS_POR_DEFECTO_ROL = {
         'punto_pago',
         'catalogo_celulares',
         'historial_ventas',
+        'facturacion_operador',
         'directorio_clientes',
         'arqueo_cierre',
         'log_sobrantes',
@@ -1885,6 +1887,79 @@ class ClientDirectory(db.Model):
 
     def __init__(self, **kwargs):
         super(ClientDirectory, self).__init__(**kwargs)
+
+
+class CustomInvoice(db.Model):
+    """Facturas independientes para validación de IMEI ante operadores (no afectan ventas, caja, comisiones ni stock)."""
+    __tablename__ = 'custom_invoices'
+
+    id = db.Column(db.Integer, primary_key=True)
+    numero_factura = db.Column(db.String(60), nullable=False, index=True)
+    titulo_documento = db.Column(db.String(120), nullable=False, default='FACTURA DE VENTA')
+    fecha_emision = db.Column(db.DateTime, nullable=False, default=obtener_hora_bogota, index=True)
+
+    branch_id = db.Column(db.Integer, db.ForeignKey('branches.id'), nullable=True, index=True)
+    emisor_nombre = db.Column(db.String(150), nullable=True)
+    emisor_nit = db.Column(db.String(60), nullable=True)
+    emisor_direccion = db.Column(db.String(200), nullable=True)
+    emisor_telefono = db.Column(db.String(60), nullable=True)
+    emisor_resolucion = db.Column(db.Text, nullable=True)
+    emisor_logo_url = db.Column(db.String(255), nullable=True)
+
+    cliente_nombre = db.Column(db.String(150), nullable=False)
+    cliente_documento = db.Column(db.String(60), nullable=False)
+    cliente_telefono = db.Column(db.String(60), nullable=True)
+    cliente_email = db.Column(db.String(120), nullable=True)
+    cliente_direccion = db.Column(db.String(200), nullable=True)
+
+    cajero_nombre = db.Column(db.String(150), nullable=True)
+    asesor_nombre = db.Column(db.String(150), nullable=True)
+    metodo_pago = db.Column(db.String(120), nullable=True, default='Efectivo')
+    observaciones = db.Column(db.Text, nullable=True)
+    garantia_texto = db.Column(db.Text, nullable=True)
+    monto_total = db.Column(db.Numeric(14, 2), nullable=False, default=0.0)
+
+    # Trazabilidad meramente informativa si se duplicó desde una venta existente (sin FK rígida)
+    source_sale_id = db.Column(db.Integer, nullable=True, index=True)
+    source_numero_factura = db.Column(db.String(60), nullable=True)
+    created_by_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    created_at = db.Column(db.DateTime, default=obtener_hora_bogota, nullable=False)
+    updated_at = db.Column(db.DateTime, default=obtener_hora_bogota, onupdate=obtener_hora_bogota)
+
+    branch = db.relationship('Branch', foreign_keys=[branch_id], lazy=True)
+    created_by = db.relationship('User', foreign_keys=[created_by_id], lazy=True)
+    items = db.relationship(
+        'CustomInvoiceItem',
+        backref='invoice',
+        cascade='all, delete-orphan',
+        order_by='CustomInvoiceItem.id.asc()',
+        lazy=True,
+    )
+
+    def __init__(self, **kwargs):
+        super(CustomInvoice, self).__init__(**kwargs)
+
+
+class CustomInvoiceItem(db.Model):
+    """Ítems detallados de una factura independiente de operador (incluye marca, modelo, capacidad, color e IMEIs)."""
+    __tablename__ = 'custom_invoice_items'
+
+    id = db.Column(db.Integer, primary_key=True)
+    invoice_id = db.Column(db.Integer, db.ForeignKey('custom_invoices.id'), nullable=False, index=True)
+    cantidad = db.Column(db.Integer, nullable=False, default=1)
+    sku = db.Column(db.String(60), nullable=True)
+    descripcion = db.Column(db.String(255), nullable=False)
+    marca = db.Column(db.String(80), nullable=True)
+    modelo = db.Column(db.String(120), nullable=True)
+    capacidad = db.Column(db.String(60), nullable=True)
+    color = db.Column(db.String(60), nullable=True)
+    imei1 = db.Column(db.String(80), nullable=True, index=True)
+    imei2 = db.Column(db.String(80), nullable=True)
+    precio_unitario = db.Column(db.Numeric(14, 2), nullable=False, default=0.0)
+    subtotal = db.Column(db.Numeric(14, 2), nullable=False, default=0.0)
+
+    def __init__(self, **kwargs):
+        super(CustomInvoiceItem, self).__init__(**kwargs)
 
 
 
