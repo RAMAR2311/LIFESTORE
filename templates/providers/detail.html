@@ -91,6 +91,11 @@
         <div class="card border-0 shadow-sm rounded-4 p-4 text-center h-100" style="background: linear-gradient(135deg, #ffffff, #f0f8ff);">
             <div class="fs-1 fw-bold text-brand-blue">${{ total_facturado_vista|cop }}</div>
             <div class="text-muted small fw-bold text-uppercase"><i class="fa-solid fa-file-invoice-dollar me-1"></i> Total Facturado{% if scoped_branch %} ({{ scoped_branch.codigo }}){% endif %}</div>
+            {% if scoped_branch and total_facturado_global != total_facturado_vista %}
+            <div class="text-muted mt-1" style="font-size: 0.74rem;">
+                Global todas las sedes: <strong>${{ total_facturado_global|cop }}</strong>
+            </div>
+            {% endif %}
             <button class="btn btn-sm btn-brand-blue rounded-pill px-4 mt-3 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNuevaFactura">
                 <i class="fa-solid fa-plus me-1"></i> Cargar Factura
             </button>
@@ -100,6 +105,11 @@
         <div class="card border-0 shadow-sm rounded-4 p-4 text-center h-100" style="background: linear-gradient(135deg, #ffffff, #f0fff4);">
             <div class="fs-1 fw-bold text-success">${{ total_abonado_vista|cop }}</div>
             <div class="text-muted small fw-bold text-uppercase"><i class="fa-solid fa-hand-holding-dollar me-1"></i> Total Abonado{% if scoped_branch %} ({{ scoped_branch.codigo }}){% endif %}</div>
+            {% if scoped_branch and total_abonado_global != total_abonado_vista %}
+            <div class="text-muted mt-1" style="font-size: 0.74rem;">
+                Global todas las sedes: <strong>${{ total_abonado_global|cop }}</strong>
+            </div>
+            {% endif %}
             <button class="btn btn-sm btn-success rounded-pill px-4 mt-3 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#modalNuevoAbono">
                 <i class="fa-solid fa-plus me-1"></i> Registrar Abono
             </button>
@@ -108,18 +118,42 @@
     <div class="col-md-4">
         <div class="card border-0 shadow-sm rounded-4 p-4 text-center h-100" style="background: linear-gradient(135deg, #ffffff, #fff5f5);">
             {% set saldo = saldo_vista %}
-            <div class="fs-1 fw-bold {% if saldo > 0 %}text-danger{% elif saldo < 0 %}text-info{% else %}text-success{% endif %}">
-                ${{ (saldo if saldo >= 0 else (saldo * -1))|cop }}
-            </div>
-            <div class="text-muted small fw-bold text-uppercase">
-                {% if saldo > 0 %}
-                    <i class="fa-solid fa-triangle-exclamation text-danger me-1"></i> Deuda Pendiente{% if scoped_branch %} ({{ scoped_branch.codigo }}){% endif %}
-                {% elif saldo < 0 %}
-                    <i class="fa-solid fa-piggy-bank text-info me-1"></i> Saldo a Favor{% if scoped_branch %} ({{ scoped_branch.codigo }}){% endif %}
-                {% else %}
-                    <i class="fa-solid fa-circle-check text-success me-1"></i> Cuenta al Día{% if scoped_branch %} ({{ scoped_branch.codigo }}){% endif %}
+            {% if scoped_branch and saldo <= 0 and saldo_global > 0 %}
+                <div class="fs-1 fw-bold text-danger">
+                    ${{ saldo_global|cop }}
+                </div>
+                <div class="text-muted small fw-bold text-uppercase">
+                    <i class="fa-solid fa-triangle-exclamation text-danger me-1"></i> Deuda Global Real del Proveedor
+                </div>
+                <div class="mt-2 px-2 py-1 rounded-3 bg-info bg-opacity-10 border border-info border-opacity-25 text-dark" style="font-size: 0.74rem;">
+                    {% if saldo < 0 %}
+                        <i class="fa-solid fa-circle-info text-info me-1"></i> {{ scoped_branch.codigo }} abonó <strong>${{ (saldo * -1)|cop }}</strong> por encima de sus facturas locales (cubriendo otras sedes/bodega).
+                    {% else %}
+                        <i class="fa-solid fa-circle-check text-success me-1"></i> {{ scoped_branch.codigo }} está al día en sus facturas locales, pero el proveedor aún tiene saldo pendiente en otra sede.
+                    {% endif %}
+                </div>
+            {% else %}
+                <div class="fs-1 fw-bold {% if saldo > 0 %}text-danger{% elif saldo < 0 %}text-info{% else %}text-success{% endif %}">
+                    ${{ (saldo if saldo >= 0 else (saldo * -1))|cop }}
+                </div>
+                <div class="text-muted small fw-bold text-uppercase">
+                    {% if saldo > 0 %}
+                        <i class="fa-solid fa-triangle-exclamation text-danger me-1"></i> Deuda Pendiente{% if scoped_branch %} ({{ scoped_branch.codigo }}){% endif %}
+                    {% elif saldo < 0 %}
+                        <i class="fa-solid fa-piggy-bank text-info me-1"></i> Saldo a Favor Real{% if scoped_branch %} ({{ scoped_branch.codigo }}){% endif %}
+                    {% else %}
+                        <i class="fa-solid fa-circle-check text-success me-1"></i> Cuenta al Día{% if scoped_branch %} ({{ scoped_branch.codigo }}){% endif %}
+                    {% endif %}
+                </div>
+                {% if scoped_branch and saldo_global != saldo %}
+                <div class="text-muted mt-2" style="font-size: 0.75rem;">
+                    Deuda Global Real del Proveedor:
+                    <strong class="{% if saldo_global > 0 %}text-danger{% elif saldo_global < 0 %}text-info{% else %}text-success{% endif %}">
+                        ${{ (saldo_global if saldo_global >= 0 else (saldo_global * -1))|cop }}
+                    </strong>
+                </div>
                 {% endif %}
-            </div>
+            {% endif %}
         </div>
     </div>
 </div>

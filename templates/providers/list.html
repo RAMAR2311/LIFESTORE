@@ -57,8 +57,23 @@
                     <td>
                         {% set resumen_prov = saldos_por_proveedor.get(prov.id) if saldos_por_proveedor else none %}
                         {% set saldo = resumen_prov.saldo if resumen_prov is not none else prov.saldo_pendiente %}
-                        {% if saldo > 0 %}
-                            <span class="badge bg-danger rounded-pill px-3 shadow-sm">Deuda: ${{ saldo|cop }}</span>
+                        {% set saldo_g = resumen_prov.saldo_global if resumen_prov is not none else saldo %}
+                        {% if scoped_branch and saldo <= 0 and saldo_g > 0 %}
+                            <span class="badge bg-danger rounded-pill px-3 shadow-sm">Deuda Global: ${{ saldo_g|cop }}</span>
+                            <div class="text-muted mt-1" style="font-size: 0.72rem;">
+                                {% if saldo < 0 %}
+                                    {{ scoped_branch.codigo }} cubrió +${{ (saldo * -1)|cop }} de otras sedes
+                                {% else %}
+                                    {{ scoped_branch.codigo }} al día en facturas propias
+                                {% endif %}
+                            </div>
+                        {% elif saldo > 0 %}
+                            <span class="badge bg-danger rounded-pill px-3 shadow-sm">
+                                {% if scoped_branch %}Deuda {{ scoped_branch.codigo }}:{% else %}Deuda:{% endif %} ${{ saldo|cop }}
+                            </span>
+                            {% if scoped_branch and saldo_g != saldo %}
+                            <div class="text-muted mt-1" style="font-size: 0.72rem;">Global: <strong>${{ saldo_g|cop }}</strong></div>
+                            {% endif %}
                         {% elif saldo < 0 %}
                             <span class="badge bg-info rounded-pill px-3 shadow-sm">A favor: ${{ (saldo * -1)|cop }}</span>
                         {% else %}

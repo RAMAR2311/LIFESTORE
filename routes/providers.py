@@ -128,10 +128,14 @@ def list_providers():
     saldos_por_proveedor = {}
     for p in proveedores:
         tot_fac, tot_ab, saldo = p.calcular_resumen_sede(scoped_branch_id)
+        tot_fac_g, tot_ab_g, saldo_g = p.calcular_resumen_sede(None) if scoped_branch_id is not None else (tot_fac, tot_ab, saldo)
         saldos_por_proveedor[p.id] = {
             'total_facturado': tot_fac,
             'total_abonado': tot_ab,
             'saldo': saldo,
+            'total_facturado_global': tot_fac_g,
+            'total_abonado_global': tot_ab_g,
+            'saldo_global': saldo_g,
         }
 
     return render_template(
@@ -227,6 +231,12 @@ def detail(id):
     pagos = pagos_q.order_by(ProviderPayment.fecha_pago.desc()).all()
 
     total_facturado_vista, total_abonado_vista, saldo_vista = proveedor.calcular_resumen_sede(scoped_branch_id)
+    if scoped_branch_id is not None:
+        total_facturado_global, total_abonado_global, saldo_global = proveedor.calcular_resumen_sede(None)
+    else:
+        total_facturado_global, total_abonado_global, saldo_global = (
+            total_facturado_vista, total_abonado_vista, saldo_vista
+        )
 
     try:
         # Filtrar productos del proveedor excluyendo copias residuales con -EXT o estado 'Enviado'
@@ -374,6 +384,9 @@ def detail(id):
                            total_facturado_vista=total_facturado_vista,
                            total_abonado_vista=total_abonado_vista,
                            saldo_vista=saldo_vista,
+                           total_facturado_global=total_facturado_global,
+                           total_abonado_global=total_abonado_global,
+                           saldo_global=saldo_global,
                            active_b_id=active_b_id,
                            default_ref_factura=default_ref_factura,
                            default_sale_id=default_sale_id,
