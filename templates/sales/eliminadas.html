@@ -151,9 +151,14 @@
                         ${{ reg.monto_total|cop }}
                     </td>
                     <td class="text-center pe-3">
-                        <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-bold" data-bs-toggle="modal" data-bs-target="#modalDetalleEliminada{{ reg.id }}">
-                            <i class="fa-solid fa-eye me-1"></i> Ver
-                        </button>
+                        <div class="d-flex justify-content-center gap-1 flex-wrap">
+                            <a href="{{ url_for('sales_bp.factura_eliminada', log_id=reg.id) }}" target="_blank" class="btn btn-sm btn-danger rounded-pill px-3 fw-bold" title="Visualizar Factura Anulada">
+                                <i class="fa-solid fa-file-invoice me-1"></i> Factura
+                            </a>
+                            <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-2 fw-bold" data-bs-toggle="modal" data-bs-target="#modalDetalleEliminada{{ reg.id }}" title="Ver detalle rápido">
+                                <i class="fa-solid fa-eye"></i>
+                            </button>
+                        </div>
 
                         <!-- Modal Detalle Completo -->
                         <div class="modal fade text-start" id="modalDetalleEliminada{{ reg.id }}" tabindex="-1" aria-hidden="true">
@@ -309,11 +314,11 @@
 {% endif %}
 
 {% if anulaciones_previas %}
-<!-- Anulaciones registradas en Bitácora antes de activar el respaldo detallado -->
+<!-- Anulaciones registradas en Bitácora antes de activar el respaldo detallado (con productos recuperados desde StockAdjustment) -->
 <div class="card card-custom border shadow-sm overflow-hidden mb-4">
-    <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center">
+    <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
         <span class="fw-bold small text-uppercase text-muted">
-            <i class="fa-solid fa-clock-rotate-left me-1"></i> Anulaciones Previas en Auditoría (Antes de esta actualización)
+            <i class="fa-solid fa-clock-rotate-left me-1"></i> Anulaciones Previas en Auditoría (Productos recuperados del inventario)
         </span>
         <span class="badge bg-secondary rounded-pill">{{ anulaciones_previas|length }}</span>
     </div>
@@ -322,18 +327,45 @@
             <thead class="table-light">
                 <tr>
                     <th class="ps-3">Fecha Eliminación</th>
-                    <th>Factura ID</th>
-                    <th>Responsable</th>
-                    <th class="pe-3">Registro de Auditoría</th>
+                    <th>Factura / Sede</th>
+                    <th>Productos / IMEIs Asociados</th>
+                    <th>Motivo</th>
+                    <th class="text-end">Monto</th>
+                    <th class="text-center pe-3">Factura</th>
                 </tr>
             </thead>
             <tbody>
-                {% for log in anulaciones_previas %}
+                {% for rec in anulaciones_previas %}
                 <tr>
-                    <td class="ps-3 text-nowrap">{{ log.timestamp.strftime('%d/%m/%Y %I:%M %p') }}</td>
-                    <td class="font-monospace fw-bold">#{{ log.target_id }}</td>
-                    <td>{{ log.user.nombre if log.user else 'Admin' }}</td>
-                    <td class="pe-3">{{ log.motivo }}{% if log.detalles %} <span class="text-muted">| {{ log.detalles }}</span>{% endif %}</td>
+                    <td class="ps-3 text-nowrap">
+                        <div class="fw-bold text-danger">{{ rec.fecha_eliminacion.strftime('%d/%m/%Y') }}</div>
+                        <div class="text-muted">{{ rec.fecha_eliminacion.strftime('%I:%M %p') }}</div>
+                        <span class="badge bg-light text-dark border mt-1" style="font-size: 0.65rem;">{{ rec.eliminado_por_nombre }}</span>
+                    </td>
+                    <td>
+                        <div class="font-monospace fw-bold">{{ rec.numero_factura }}</div>
+                        <div class="text-muted">{{ rec.sucursal_nombre }}</div>
+                    </td>
+                    <td>
+                        {% for it in rec['items'] %}
+                        <div class="mb-1">
+                            <span class="fw-semibold">{{ it.cantidad }}x {{ it.nombre }}</span>
+                            {% if it.variante %}<span class="text-muted">({{ it.variante }})</span>{% endif %}
+                            {% if it.imei1 %}
+                            <div class="font-monospace text-muted" style="font-size: 0.72rem;">IMEI: <strong>{{ it.imei1 }}</strong></div>
+                            {% endif %}
+                        </div>
+                        {% else %}
+                        <span class="text-muted">Sin movimiento de stock vinculado</span>
+                        {% endfor %}
+                    </td>
+                    <td style="max-width: 240px;">{{ rec.motivo_anulacion }}</td>
+                    <td class="text-end fw-bold text-danger font-monospace text-nowrap">${{ rec.monto_total|cop }}</td>
+                    <td class="text-center pe-3">
+                        <a href="{{ url_for('sales_bp.factura_eliminada_auditoria', audit_id=rec.audit_id) }}" target="_blank" class="btn btn-sm btn-outline-danger rounded-pill px-3 fw-bold text-nowrap">
+                            <i class="fa-solid fa-file-invoice me-1"></i> Ver Factura
+                        </a>
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>

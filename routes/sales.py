@@ -9,6 +9,7 @@ from sqlalchemy.orm import joinedload
 from werkzeug.utils import secure_filename
 import json
 import os
+import re
 
 sales_bp = Blueprint('sales_bp', __name__)
 
@@ -1694,13 +1695,38 @@ def ventas_eliminadas():
     audit_q = AuditLog.query.filter(AuditLog.action == 'CANCELACION_VENTA')
     if ids_con_respaldo:
         audit_q = audit_q.filter(~AuditLog.target_id.in_(ids_con_respaldo))
-    if q:
-        audit_term = f"%{q}%"
-        audit_filters = [AuditLog.motivo.ilike(audit_term), AuditLog.detalles.ilike(audit_term)]
-        if q.lstrip('#').isdigit():
-            audit_filters.append(AuditLog.target_id == int(q.lstrip('#')))
-        audit_q = audit_q.filter(or_(*audit_filters))
-    anulaciones_previas = audit_q.order_by(AuditLog.timestamp.desc()).limit(25).all()
+    if fecha_inicio:
+        try:
+            audit_q = audit_q.filter(AuditLog.timestamp >= datetime.strptime(fecha_inicio, '%Y-%m-%d'))
+        except ValueError:
+            pass
+    if fecha_fin:
+        try:
+            audit_q = audit_q.filter(AuditLog.timestamp < datetime.strptime(fecha_fin, '%Y-%m-%d') + timedelta(days=1))
+        except ValueError:
+            pass
+    anulaciones_previas_raw = audit_q.order_by(AuditLog.timestamp.desc()).limit(60).all()
+    anulaciones_previas_ctx = []
+    q_low = q.lower()
+    branch_id_int = int(branch_id_raw) if branch_id_raw.isdigit() else None
+    for a_log in anulaciones_previas_raw:
+        rec = _reconstruir_anulacion_desde_audit(a_log)
+        if branch_id_int and rec.get('branch_id') != branch_id_int:
+            continue
+        if q_low:
+            blob = ' '.join([
+                str(rec.get('original_sale_id') or ''),
+                rec.get('numero_factura') or '',
+                rec.get('motivo_anulacion') or '',
+                rec.get('eliminado_por_nombre') or '',
+                rec.get('sucursal_nombre') or '',
+                ' '.join(f"{it.get('nombre','')} {it.get('imei1','')} {it.get('imei2','')}" for it in rec.get('items', [])),
+            ]).lower()
+            if q_low not in blob:
+                continue
+        anulaciones_previas_ctx.append(rec)
+        if len(anulaciones_previas_ctx) >= 30:
+            break
 
     sucursales = Branch.query.filter_by(activa=True).order_by(Branch.nombre.asc()).all()
 
@@ -1709,13 +1735,178 @@ def ventas_eliminadas():
         registros=paginacion.items,
         paginacion=paginacion,
         total_monto_eliminado=total_monto_eliminado,
-        anulaciones_previas=anulaciones_previas,
+        anulaciones_previas=anulaciones_previas_ctx,
         sucursales=sucursales,
         q=q,
         branch_filtro=int(branch_id_raw) if branch_id_raw.isdigit() else None,
         fecha_inicio=fecha_inicio,
         fecha_fin=fecha_fin,
     )
+
+
+def _reconstruir_anulacion_desde_audit(audit_log):
+    """Reconstruye productos, IMEIs, sede, monto y fecha de venta a partir de AuditLog y StockAdjustment."""
+    from models import StockAdjustment
+
+    sale_id = audit_log.target_id
+    motivo_raw = audit_log.motivo or ''
+
+    monto_total = 0.0
+    m_monto = re.search(r'por\s+\$([0-9,]+(?:\.\d+)?)', motivo_raw)
+    if m_monto:
+        try:
+            monto_total = float(m_monto.group(1).replace(',', ''))
+        except ValueError:
+            monto_total = 0.0
+
+    m_motivo = re.search(r'Motivo:\s*(.+)$', motivo_raw)
+    motivo_limpio = m_motivo.group(1).strip() if m_motivo else motivo_raw
+
+    anul_adjs = []
+    venta_adjs = []
+    if sale_id:
+        anul_adjs = StockAdjustment.query.options(
+            joinedload(StockAdjustment.producto_rel),
+            joinedload(StockAdjustment.branch),
+        ).filter(
+            or_(
+                StockAdjustment.tipo_movimiento == f"Anulación Venta #{sale_id}",
+                StockAdjustment.tipo_movimiento.ilike(f"Anulación Venta #{sale_id} (%"),
+            )
+        ).order_by(StockAdjustment.id.asc()).all()
+
+        venta_adjs = StockAdjustment.query.options(
+            joinedload(StockAdjustment.producto_rel),
+            joinedload(StockAdjustment.branch),
+        ).filter(
+            or_(
+                StockAdjustment.tipo_movimiento == f"Venta Tienda #{sale_id}",
+                StockAdjustment.tipo_movimiento.ilike(f"Venta Tienda (%#{sale_id}"),
+            )
+        ).order_by(StockAdjustment.id.asc()).all()
+
+    fuente_adjs = anul_adjs if anul_adjs else venta_adjs
+    items = []
+    branch_obj = None
+    for adj in fuente_adjs:
+        if not branch_obj and adj.branch:
+            branch_obj = adj.branch
+        prod = adj.producto_rel
+        if anul_adjs:
+            cant = max(1, int((adj.stock_nuevo or 0) - (adj.stock_anterior or 0)))
+        else:
+            cant = max(1, int((adj.stock_anterior or 0) - (adj.stock_nuevo or 0)))
+
+        variante_txt = ''
+        if adj.tipo_movimiento and 'Subcat:' in adj.tipo_movimiento:
+            m_var = re.search(r'Subcat:\s*([^)]+)', adj.tipo_movimiento)
+            if m_var:
+                variante_txt = m_var.group(1).strip()
+
+        precio_ref = float(prod.precio_sugerido or 0) if prod else 0.0
+        items.append({
+            'product_id': adj.product_id,
+            'sku': prod.sku if prod else '',
+            'nombre': prod.nombre if prod else f'Producto ID #{adj.product_id}',
+            'variante': variante_txt,
+            'modelo': prod.modelo_celular if prod else '',
+            'memoria': prod.memoria if prod else '',
+            'color': prod.color if prod else '',
+            'imei1': (prod.imei or '').replace('-EXT', '') if prod else '',
+            'imei2': (prod.imei2 or '').replace('-EXT', '') if prod else '',
+            'cantidad': cant,
+            'precio_unitario': precio_ref,
+            'subtotal': precio_ref * cant,
+            'precio_estimado': True,
+            'es_obsequio': False,
+            'es_servicio': False,
+        })
+
+    if len(items) == 1 and monto_total > 0:
+        cant0 = items[0]['cantidad'] or 1
+        items[0]['precio_unitario'] = monto_total / cant0
+        items[0]['subtotal'] = monto_total
+        items[0]['precio_estimado'] = False
+
+    fecha_venta = venta_adjs[0].fecha_ajuste if venta_adjs else None
+    vendedor_orig = venta_adjs[0].admin.nombre if (venta_adjs and venta_adjs[0].admin) else 'N/A'
+
+    return {
+        'audit_id': audit_log.id,
+        'original_sale_id': sale_id,
+        'numero_factura': f"#{int(sale_id):05d}" if sale_id else f"AUD-{audit_log.id}",
+        'fecha_venta': fecha_venta,
+        'fecha_eliminacion': audit_log.timestamp,
+        'branch': branch_obj,
+        'branch_id': branch_obj.id if branch_obj else None,
+        'sucursal_nombre': branch_obj.nombre if branch_obj else 'Sede Principal',
+        'vendedor_nombre': vendedor_orig,
+        'asesor_nombre': '',
+        'eliminado_por_nombre': audit_log.user.nombre if audit_log.user else 'Admin',
+        'motivo_anulacion': motivo_limpio,
+        'monto_total': monto_total,
+        'cliente_nombre': 'No registrado en auditoría previa',
+        'cliente_documento': 'N/A',
+        'cliente_telefono': '',
+        'metodos_pago_resumen': 'Anulación histórica previa',
+        'observaciones_venta': audit_log.detalles or '',
+        'items': items,
+        'pagos': [{'metodo': 'Registrado en venta original', 'monto': monto_total}] if monto_total else [],
+        'retomas': [],
+        'proveedores_revertidos': {},
+        'es_reconstruida': True,
+    }
+
+
+@sales_bp.route('/eliminadas/<int:log_id>/factura', methods=['GET'])
+@login_required
+@admin_required
+def factura_eliminada(log_id):
+    """Muestra en formato Factura Anulada el respaldo completo de una venta eliminada."""
+    from models import DeletedSaleLog
+
+    reg = DeletedSaleLog.query.options(
+        joinedload(DeletedSaleLog.branch),
+        joinedload(DeletedSaleLog.eliminado_por),
+    ).get_or_404(log_id)
+    snap = reg.snapshot
+    doc = {
+        'original_sale_id': reg.original_sale_id,
+        'numero_factura': reg.numero_factura or f"#{reg.original_sale_id:05d}",
+        'fecha_venta': reg.fecha_venta,
+        'fecha_eliminacion': reg.fecha_eliminacion,
+        'branch': reg.branch,
+        'sucursal_nombre': reg.sucursal_nombre or (reg.branch.nombre if reg.branch else 'Principal'),
+        'vendedor_nombre': reg.vendedor_nombre or 'N/A',
+        'asesor_nombre': reg.asesor_nombre or '',
+        'eliminado_por_nombre': reg.eliminado_por_nombre or 'Admin',
+        'motivo_anulacion': reg.motivo_anulacion or '',
+        'monto_total': float(reg.monto_total or 0),
+        'cliente_nombre': reg.cliente_nombre or 'Consumidor Final',
+        'cliente_documento': reg.cliente_documento or '222222222222',
+        'cliente_telefono': reg.cliente_telefono or '',
+        'items': snap.get('items') or [],
+        'pagos': snap.get('pagos') or [],
+        'retomas': snap.get('retomas') or [],
+        'proveedores_revertidos': snap.get('proveedores_revertidos') or {},
+        'observaciones_venta': reg.observaciones_venta or '',
+        'es_reconstruida': False,
+    }
+    return render_template('sales/factura_eliminada.html', doc=doc)
+
+
+@sales_bp.route('/eliminadas/auditoria/<int:audit_id>/factura', methods=['GET'])
+@login_required
+@admin_required
+def factura_eliminada_auditoria(audit_id):
+    """Muestra en formato Factura Anulada una venta eliminada antes de existir DeletedSaleLog."""
+    from models import AuditLog
+
+    audit_log = AuditLog.query.get_or_404(audit_id)
+    if audit_log.action != 'CANCELACION_VENTA':
+        abort(404)
+    doc = _reconstruir_anulacion_desde_audit(audit_log)
+    return render_template('sales/factura_eliminada.html', doc=doc)
 
 # Endpoint Catálogo Masivo de Celulares Multi-Sede
 @sales_bp.route('/catalogo', methods=['GET'])
