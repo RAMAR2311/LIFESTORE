@@ -10,6 +10,9 @@
         </h2>
         <div class="d-flex align-items-center gap-2 d-print-none flex-wrap">
             {% if current_user.rol == 'admin' %}
+            <a href="{{ url_for('sales_bp.ventas_eliminadas') }}" class="btn btn-outline-danger rounded-pill fw-bold px-3 shadow-sm">
+                <i class="fa-solid fa-trash-can-arrow-up me-1"></i> Ventas Eliminadas
+            </a>
             <a href="{{ url_for('sales_bp.exportar_excel', fecha_inicio=fecha_inicio, fecha_fin=fecha_fin) }}" class="btn btn-success rounded-pill fw-bold px-4 shadow-sm">
                 <i class="fa-solid fa-file-excel me-1"></i> Exportar a Excel con Costos
             </a>

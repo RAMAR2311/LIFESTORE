@@ -8,9 +8,14 @@
         </h2>
         <p class="text-muted small mb-0">Registro inmutable de decisiones de alto impacto, autorizaciones de precios, anulaciones y movimientos de custodia.</p>
     </div>
-    <a href="{{ url_for('admin_bp.dashboard') }}" class="btn btn-outline-secondary rounded-pill px-4 fw-bold">
-        <i class="fa-solid fa-arrow-left me-1"></i> Volver al Dashboard
-    </a>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ url_for('sales_bp.ventas_eliminadas') }}" class="btn btn-outline-danger rounded-pill px-3 fw-bold">
+            <i class="fa-solid fa-trash-can-arrow-up me-1"></i> Ventas Eliminadas
+        </a>
+        <a href="{{ url_for('admin_bp.dashboard') }}" class="btn btn-outline-secondary rounded-pill px-4 fw-bold">
+            <i class="fa-solid fa-arrow-left me-1"></i> Volver al Dashboard
+        </a>
+    </div>
 </div>
 
 <!-- Filtros de Auditoría -->

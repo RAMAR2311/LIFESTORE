@@ -1,0 +1,344 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h2 class="fw-bolder m-0 text-brand-black">
+            <i class="fa-solid fa-trash-can-arrow-up text-danger me-2"></i>Historial de Ventas Eliminadas
+        </h2>
+        <span class="text-muted small">
+            Respaldo completo de facturas/ventas anuladas (cliente, equipos, IMEIs, pagos, responsable y motivo) para verificar en caso de error.
+        </span>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{{ url_for('sales_bp.historial') }}" class="btn btn-outline-dark rounded-pill px-4 fw-bold">
+            <i class="fa-solid fa-arrow-left me-1"></i> Volver a Historial de Ventas
+        </a>
+        <a href="{{ url_for('admin_bp.auditoria', accion='CANCELACION_VENTA') }}" class="btn btn-outline-primary rounded-pill px-3 fw-bold">
+            <i class="fa-solid fa-fingerprint me-1"></i> Ver Auditoría
+        </a>
+    </div>
+</div>
+
+<!-- Resumen KPI -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-md-4">
+        <div class="card card-custom border shadow-sm p-3 h-100">
+            <div class="small text-muted fw-bold text-uppercase">Ventas Eliminadas (Filtro Actual)</div>
+            <div class="fs-3 fw-bolder text-dark">{{ paginacion.total }}</div>
+        </div>
+    </div>
+    <div class="col-12 col-sm-6 col-md-4">
+        <div class="card card-custom border shadow-sm p-3 h-100">
+            <div class="small text-muted fw-bold text-uppercase">Monto Total Anulado</div>
+            <div class="fs-3 fw-bolder text-danger font-monospace">${{ total_monto_eliminado|cop }}</div>
+        </div>
+    </div>
+    <div class="col-12 col-md-4">
+        <div class="card card-custom border shadow-sm p-3 h-100 bg-light">
+            <div class="small text-muted fw-bold text-uppercase">Nota Operativa</div>
+            <div class="small text-dark mt-1">
+                Al anular una venta, el sistema revierte stock y pagos a proveedores, y conserva aquí la copia exacta de lo vendido.
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filtros -->
+<div class="card card-custom p-3 border shadow-sm mb-4">
+    <form method="GET" action="{{ url_for('sales_bp.ventas_eliminadas') }}" class="row g-2 align-items-end">
+        <div class="col-12 col-md-4">
+            <label class="form-label small fw-bold text-muted mb-1">Buscar (Factura #, Cliente, Cédula, IMEI, Motivo)</label>
+            <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Ej: 287, 351234..., Juan, error..." autocomplete="off">
+        </div>
+        <div class="col-12 col-md-3">
+            <label class="form-label small fw-bold text-muted mb-1">Sede</label>
+            <select name="branch_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">-- Todas las Sedes --</option>
+                {% for s in sucursales %}
+                <option value="{{ s.id }}" {% if branch_filtro == s.id %}selected{% endif %}>{{ s.nombre }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label small fw-bold text-muted mb-1">Eliminada Desde</label>
+            <input type="date" name="fecha_inicio" value="{{ fecha_inicio }}" class="form-control form-control-sm">
+        </div>
+        <div class="col-6 col-md-2">
+            <label class="form-label small fw-bold text-muted mb-1">Eliminada Hasta</label>
+            <input type="date" name="fecha_fin" value="{{ fecha_fin }}" class="form-control form-control-sm">
+        </div>
+        <div class="col-12 col-md-1 d-flex gap-1">
+            <button type="submit" class="btn btn-dark btn-sm w-100 fw-bold" title="Filtrar">
+                <i class="fa-solid fa-filter"></i>
+            </button>
+            {% if q or branch_filtro or fecha_inicio or fecha_fin %}
+            <a href="{{ url_for('sales_bp.ventas_eliminadas') }}" class="btn btn-outline-secondary btn-sm" title="Limpiar">
+                <i class="fa-solid fa-xmark"></i>
+            </a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+<!-- Tabla Principal de Ventas Eliminadas -->
+<div class="card card-custom border shadow-sm overflow-hidden mb-4">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-dark text-uppercase small">
+                <tr>
+                    <th class="ps-3">Eliminación</th>
+                    <th>Factura / Venta</th>
+                    <th>Cliente</th>
+                    <th>Productos / IMEIs Vendidos</th>
+                    <th>Motivo de Anulación</th>
+                    <th class="text-end">Total</th>
+                    <th class="text-center pe-3">Detalle</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for reg in registros %}
+                {% set snap = reg.snapshot %}
+                <tr>
+                    <td class="ps-3 small text-nowrap">
+                        <div class="fw-bold text-danger">{{ reg.fecha_eliminacion.strftime('%d/%m/%Y') }}</div>
+                        <div class="text-muted">{{ reg.fecha_eliminacion.strftime('%I:%M %p') }}</div>
+                        <span class="badge bg-light text-dark border mt-1" style="font-size: 0.68rem;">
+                            <i class="fa-solid fa-user-shield me-1 text-primary"></i>{{ reg.eliminado_por_nombre or 'Admin' }}
+                        </span>
+                    </td>
+                    <td class="small">
+                        <div class="fw-bolder font-monospace text-dark">{{ reg.numero_factura or ('#' ~ reg.original_sale_id) }}</div>
+                        <div class="text-muted" style="font-size: 0.72rem;">ID Venta: #{{ reg.original_sale_id }}</div>
+                        {% if reg.fecha_venta %}
+                        <div class="text-muted" style="font-size: 0.72rem;">Venta: {{ reg.fecha_venta.strftime('%d/%m/%Y %I:%M %p') }}</div>
+                        {% endif %}
+                        <div class="badge bg-secondary bg-opacity-10 text-dark border mt-1" style="font-size: 0.68rem;">
+                            {{ reg.sucursal_nombre or 'Principal' }} · Vend: {{ reg.vendedor_nombre or 'N/A' }}
+                        </div>
+                    </td>
+                    <td class="small">
+                        <div class="fw-bold text-dark">{{ reg.cliente_nombre or 'Consumidor Final' }}</div>
+                        <div class="text-muted">CC/NIT: {{ reg.cliente_documento or 'N/A' }}</div>
+                        {% if reg.cliente_telefono %}
+                        <div class="text-muted"><i class="fa-solid fa-phone fa-xs me-1"></i>{{ reg.cliente_telefono }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% for it in (snap.get('items') or []) %}
+                        <div class="mb-1">
+                            <span class="fw-semibold small text-dark">{{ it.cantidad }}x {{ it.nombre }}</span>
+                            {% if it.variante %}<span class="text-muted small">({{ it.variante }})</span>{% endif %}
+                            {% if it.es_obsequio %}<span class="badge bg-success bg-opacity-10 text-success border border-success" style="font-size: 0.65rem;">Obsequio</span>{% endif %}
+                            {% if it.imei1 or it.imei2 %}
+                            <div class="font-monospace text-muted" style="font-size: 0.72rem;">
+                                {% if it.imei1 %}IMEI: <strong>{{ it.imei1 }}</strong>{% endif %}
+                                {% if it.imei2 %} | IMEI2: <strong>{{ it.imei2 }}</strong>{% endif %}
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% else %}
+                        <span class="text-muted small">Sin detalle de ítems</span>
+                        {% endfor %}
+                    </td>
+                    <td class="small" style="max-width: 240px;">
+                        <div class="text-dark">{{ reg.motivo_anulacion or 'Sin motivo especificado' }}</div>
+                        {% if reg.metodos_pago_resumen %}
+                        <div class="text-muted mt-1" style="font-size: 0.72rem;"><i class="fa-solid fa-wallet me-1"></i>{{ reg.metodos_pago_resumen }}</div>
+                        {% endif %}
+                    </td>
+                    <td class="text-end fw-bolder text-danger fs-6 font-monospace text-nowrap">
+                        ${{ reg.monto_total|cop }}
+                    </td>
+                    <td class="text-center pe-3">
+                        <button type="button" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-bold" data-bs-toggle="modal" data-bs-target="#modalDetalleEliminada{{ reg.id }}">
+                            <i class="fa-solid fa-eye me-1"></i> Ver
+                        </button>
+
+                        <!-- Modal Detalle Completo -->
+                        <div class="modal fade text-start" id="modalDetalleEliminada{{ reg.id }}" tabindex="-1" aria-hidden="true">
+                            <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+                                <div class="modal-content border-0 shadow-lg rounded-4">
+                                    <div class="modal-header bg-dark text-white">
+                                        <h5 class="modal-title fw-bold">
+                                            <i class="fa-solid fa-file-circle-xmark me-2 text-danger"></i>
+                                            Venta Eliminada {{ reg.numero_factura or ('#' ~ reg.original_sale_id) }} (ID #{{ reg.original_sale_id }})
+                                        </h5>
+                                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                                    </div>
+                                    <div class="modal-body p-4">
+                                        <div class="row g-3 mb-3 small">
+                                            <div class="col-md-6">
+                                                <div class="p-3 bg-light rounded-3 border h-100">
+                                                    <div class="fw-bold text-uppercase text-muted mb-1">Datos de la Venta Original</div>
+                                                    <div><strong>Fecha Venta:</strong> {{ reg.fecha_venta.strftime('%d/%m/%Y %I:%M %p') if reg.fecha_venta else 'N/A' }}</div>
+                                                    <div><strong>Sede:</strong> {{ reg.sucursal_nombre }}</div>
+                                                    <div><strong>Vendedor:</strong> {{ reg.vendedor_nombre }}{% if reg.asesor_nombre %} · <strong>Asesor:</strong> {{ reg.asesor_nombre }}{% endif %}</div>
+                                                    <div><strong>Cliente:</strong> {{ reg.cliente_nombre }} ({{ reg.cliente_documento }})</div>
+                                                    {% if reg.cliente_telefono %}<div><strong>Teléfono:</strong> {{ reg.cliente_telefono }}</div>{% endif %}
+                                                </div>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <div class="p-3 bg-danger bg-opacity-10 rounded-3 border border-danger border-opacity-25 h-100">
+                                                    <div class="fw-bold text-uppercase text-danger mb-1">Datos de Anulación</div>
+                                                    <div><strong>Fecha Eliminación:</strong> {{ reg.fecha_eliminacion.strftime('%d/%m/%Y %I:%M %p') }}</div>
+                                                    <div><strong>Eliminado por:</strong> {{ reg.eliminado_por_nombre }}</div>
+                                                    <div><strong>Motivo:</strong> {{ reg.motivo_anulacion }}</div>
+                                                    {% set rev = snap.get('proveedores_revertidos') or {} %}
+                                                    {% if rev.get('facturas') or rev.get('abonos_directos') %}
+                                                    <div class="mt-1 text-muted">
+                                                        <strong>Proveedores revertidos:</strong> {{ rev.get('facturas', 0) }} cargo(s), {{ rev.get('abonos_directos', 0) }} abono(s) directo(s).
+                                                    </div>
+                                                    {% endif %}
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <h6 class="fw-bold text-uppercase text-muted small mb-2">Ítems que estaban en la venta</h6>
+                                        <div class="table-responsive mb-3">
+                                            <table class="table table-sm table-bordered align-middle mb-0">
+                                                <thead class="table-light small">
+                                                    <tr>
+                                                        <th>Cant.</th>
+                                                        <th>Producto / Specs</th>
+                                                        <th>IMEI</th>
+                                                        <th class="text-end">Unitario</th>
+                                                        <th class="text-end">Subtotal</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody class="small">
+                                                    {% for it in (snap.get('items') or []) %}
+                                                    <tr>
+                                                        <td class="text-center fw-bold">{{ it.cantidad }}</td>
+                                                        <td>
+                                                            <div class="fw-bold">{{ it.nombre }}</div>
+                                                            {% if it.memoria or it.color or it.variante %}
+                                                            <div class="text-muted">{{ it.variante }} {{ it.memoria }} {{ it.color }}</div>
+                                                            {% endif %}
+                                                        </td>
+                                                        <td class="font-monospace">
+                                                            {% if it.imei1 %}{{ it.imei1 }}{% endif %}
+                                                            {% if it.imei2 %}<br>{{ it.imei2 }}{% endif %}
+                                                            {% if not it.imei1 and not it.imei2 %}-{% endif %}
+                                                        </td>
+                                                        <td class="text-end font-monospace">${{ it.precio_unitario|cop }}</td>
+                                                        <td class="text-end fw-bold font-monospace">${{ it.subtotal|cop }}</td>
+                                                    </tr>
+                                                    {% endfor %}
+                                                </tbody>
+                                            </table>
+                                        </div>
+
+                                        <div class="row g-3 small">
+                                            <div class="col-md-6">
+                                                <div class="p-2 bg-light rounded-3 border">
+                                                    <div class="fw-bold text-muted mb-1">Métodos de Pago</div>
+                                                    {% for p in (snap.get('pagos') or []) %}
+                                                    <div class="d-flex justify-content-between">
+                                                        <span>{{ p.metodo }}</span>
+                                                        <strong class="font-monospace">${{ p.monto|cop }}</strong>
+                                                    </div>
+                                                    {% endfor %}
+                                                </div>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <div class="p-2 bg-light rounded-3 border text-end">
+                                                    <div class="fw-bold text-muted mb-1">Total Venta Anulada</div>
+                                                    <div class="fs-4 fw-bolder text-danger font-monospace">${{ reg.monto_total|cop }}</div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {% if snap.get('retomas') %}
+                                        <div class="mt-3 p-2 bg-warning bg-opacity-10 border border-warning rounded-3 small">
+                                            <strong>Retomas asociadas eliminadas:</strong>
+                                            {% for r in snap.get('retomas') %}
+                                                <div>&bull; {{ r.modelo }} (IMEI: {{ r.imei1 }}) — -${{ r.valor_retoma|cop }}</div>
+                                            {% endfor %}
+                                        </div>
+                                        {% endif %}
+
+                                        {% if reg.observaciones_venta %}
+                                        <div class="mt-3 p-2 bg-light border rounded-3 small">
+                                            <strong>Observaciones originales:</strong> {{ reg.observaciones_venta }}
+                                        </div>
+                                        {% endif %}
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Cerrar</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" class="text-center py-5 text-muted">
+                        <i class="fa-solid fa-trash-can fs-1 mb-3 opacity-50 d-block"></i>
+                        <h5 class="fw-bold text-dark">No hay ventas eliminadas registradas con estos filtros</h5>
+                        <p class="small mb-0">Cada venta que anules desde ahora guardará aquí su respaldo completo con cliente, equipos, IMEIs y motivo.</p>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% if paginacion.pages > 1 %}
+<nav class="mb-4">
+    <ul class="pagination justify-content-center flex-wrap gap-1">
+        <li class="page-item {% if not paginacion.has_prev %}disabled{% endif %}">
+            <a class="page-link rounded-pill px-3" href="{{ url_for('sales_bp.ventas_eliminadas', page=paginacion.prev_num, q=q, branch_id=branch_filtro, fecha_inicio=fecha_inicio, fecha_fin=fecha_fin) if paginacion.has_prev else '#' }}">Anterior</a>
+        </li>
+        {% for p_num in paginacion.iter_pages() %}
+            {% if p_num %}
+            <li class="page-item {% if p_num == paginacion.page %}active{% endif %}">
+                <a class="page-link rounded-pill px-3" href="{{ url_for('sales_bp.ventas_eliminadas', page=p_num, q=q, branch_id=branch_filtro, fecha_inicio=fecha_inicio, fecha_fin=fecha_fin) }}">{{ p_num }}</a>
+            </li>
+            {% else %}
+            <li class="page-item disabled"><span class="page-link rounded-pill px-3">…</span></li>
+            {% endif %}
+        {% endfor %}
+        <li class="page-item {% if not paginacion.has_next %}disabled{% endif %}">
+            <a class="page-link rounded-pill px-3" href="{{ url_for('sales_bp.ventas_eliminadas', page=paginacion.next_num, q=q, branch_id=branch_filtro, fecha_inicio=fecha_inicio, fecha_fin=fecha_fin) if paginacion.has_next else '#' }}">Siguiente</a>
+        </li>
+    </ul>
+</nav>
+{% endif %}
+
+{% if anulaciones_previas %}
+<!-- Anulaciones registradas en Bitácora antes de activar el respaldo detallado -->
+<div class="card card-custom border shadow-sm overflow-hidden mb-4">
+    <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center">
+        <span class="fw-bold small text-uppercase text-muted">
+            <i class="fa-solid fa-clock-rotate-left me-1"></i> Anulaciones Previas en Auditoría (Antes de esta actualización)
+        </span>
+        <span class="badge bg-secondary rounded-pill">{{ anulaciones_previas|length }}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th class="ps-3">Fecha Eliminación</th>
+                    <th>Factura ID</th>
+                    <th>Responsable</th>
+                    <th class="pe-3">Registro de Auditoría</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in anulaciones_previas %}
+                <tr>
+                    <td class="ps-3 text-nowrap">{{ log.timestamp.strftime('%d/%m/%Y %I:%M %p') }}</td>
+                    <td class="font-monospace fw-bold">#{{ log.target_id }}</td>
+                    <td>{{ log.user.nombre if log.user else 'Admin' }}</td>
+                    <td class="pe-3">{{ log.motivo }}{% if log.detalles %} <span class="text-muted">| {{ log.detalles }}</span>{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

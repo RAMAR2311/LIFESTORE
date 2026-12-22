@@ -1962,6 +1962,53 @@ class CustomInvoiceItem(db.Model):
         super(CustomInvoiceItem, self).__init__(**kwargs)
 
 
+class DeletedSaleLog(db.Model):
+    """Respaldo histórico completo de ventas anuladas/eliminadas para auditoría y recuperación visual."""
+    __tablename__ = 'deleted_sales_logs'
+
+    id = db.Column(db.Integer, primary_key=True)
+    original_sale_id = db.Column(db.Integer, nullable=False, index=True)
+    numero_factura = db.Column(db.String(60), nullable=True, index=True)
+    fecha_venta = db.Column(db.DateTime, nullable=True)
+    fecha_eliminacion = db.Column(db.DateTime, default=obtener_hora_bogota, nullable=False, index=True)
+
+    branch_id = db.Column(db.Integer, db.ForeignKey('branches.id'), nullable=True, index=True)
+    sucursal_nombre = db.Column(db.String(120), nullable=True)
+    vendedor_nombre = db.Column(db.String(150), nullable=True)
+    asesor_nombre = db.Column(db.String(150), nullable=True)
+
+    eliminado_por_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    eliminado_por_nombre = db.Column(db.String(150), nullable=True)
+    motivo_anulacion = db.Column(db.Text, nullable=True)
+    monto_total = db.Column(db.Numeric(14, 2), nullable=False, default=0.0)
+
+    cliente_nombre = db.Column(db.String(150), nullable=True)
+    cliente_documento = db.Column(db.String(60), nullable=True, index=True)
+    cliente_telefono = db.Column(db.String(60), nullable=True)
+    metodos_pago_resumen = db.Column(db.String(255), nullable=True)
+    observaciones_venta = db.Column(db.Text, nullable=True)
+    snapshot_json = db.Column(db.Text, nullable=True)
+
+    branch = db.relationship('Branch', foreign_keys=[branch_id], lazy=True)
+    eliminado_por = db.relationship('User', foreign_keys=[eliminado_por_id], lazy=True)
+
+    def __init__(self, **kwargs):
+        super(DeletedSaleLog, self).__init__(**kwargs)
+
+    @property
+    def snapshot(self):
+        if not self.snapshot_json:
+            return {'items': [], 'pagos': [], 'retomas': [], 'proveedores_revertidos': {}}
+        try:
+            import json
+            parsed = json.loads(self.snapshot_json)
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception:
+            pass
+        return {'items': [], 'pagos': [], 'retomas': [], 'proveedores_revertidos': {}}
+
+
 
 
 

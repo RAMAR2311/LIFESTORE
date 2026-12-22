@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import or_
 from sqlalchemy.orm import joinedload
 from werkzeug.utils import secure_filename
+import json
 import os
 
 sales_bp = Blueprint('sales_bp', __name__)
@@ -1497,20 +1498,111 @@ def eliminar_venta(sale_id):
         if facturas_prov or abonos_directos:
             db.session.flush()
 
-        # Eliminar Venta y Detalles (Cascada)
-        from models import AuditLog
-        motivo_anulacion = request.form.get('motivo_anulacion', 'Cancelación y reversión de inventario por decisión administrativa')
+        # Capturar respaldo completo antes de eliminar Venta y Detalles en cascada
+        from models import AuditLog, DeletedSaleLog
+        motivo_anulacion = (request.form.get('motivo_anulacion') or '').strip() or 'Cancelación y reversión de inventario por decisión administrativa'
         monto_anulado = float(venta.monto_total or 0)
         detalle_prov = ""
         if facturas_prov or abonos_directos:
             detalle_prov = f" | Proveedores revertidos: {len(facturas_prov)} factura(s), {len(abonos_directos)} abono(s) directo(s)."
 
+        items_snap = []
+        for det in (venta.detalles or []):
+            prod = det.producto
+            if not prod and det.variante and det.variante.producto:
+                prod = det.variante.producto
+            desc = (
+                prod.nombre if prod
+                else (det.nombre_manual or f"Ítem #{det.product_id or 'S/N'}")
+            )
+            p_unit = float(det.precio_venta_final or 0)
+            cant = int(det.cantidad_vendida or 1)
+            items_snap.append({
+                'product_id': det.product_id,
+                'sku': prod.sku if prod else '',
+                'nombre': desc,
+                'variante': det.variante.nombre_variante if det.variante else '',
+                'modelo': prod.modelo_celular if prod else '',
+                'memoria': prod.memoria if prod else '',
+                'color': prod.color if prod else '',
+                'imei1': (prod.imei or '').replace('-EXT', '') if prod else '',
+                'imei2': (prod.imei2 or '').replace('-EXT', '') if prod else '',
+                'cantidad': cant,
+                'precio_unitario': p_unit,
+                'subtotal': p_unit * cant,
+                'es_obsequio': bool(det.es_obsequio),
+                'es_servicio': bool(det.es_servicio),
+            })
+
+        pagos_snap = []
+        if venta.pagos:
+            for p in venta.pagos:
+                pagos_snap.append({
+                    'metodo': p.metodo_pago_cliente or p.metodo_pago or 'Efectivo',
+                    'monto': float(p.monto or 0),
+                })
+            metodos_resumen = ' / '.join(
+                f"{p['metodo']}: ${int(round(p['monto'])):,}".replace(',', '.')
+                for p in pagos_snap
+            )
+        else:
+            m_txt = venta.metodo_pago_cliente or venta.metodo_pago or 'Efectivo'
+            pagos_snap.append({'metodo': m_txt, 'monto': monto_anulado})
+            metodos_resumen = m_txt
+
+        retomas_snap = []
+        if hasattr(venta, 'retomas_asociadas') and venta.retomas_asociadas:
+            for r in venta.retomas_asociadas:
+                retomas_snap.append({
+                    'modelo': r.modelo,
+                    'imei1': r.imei1,
+                    'imei2': r.imei2 or '',
+                    'valor_retoma': float(r.valor_retoma or 0),
+                })
+
+        snap_payload = {
+            'items': items_snap,
+            'pagos': pagos_snap,
+            'retomas': retomas_snap,
+            'proveedores_revertidos': {
+                'facturas': len(facturas_prov),
+                'abonos_directos': len(abonos_directos),
+            },
+        }
+
+        cliente_obj = venta.cliente
+        deleted_log = DeletedSaleLog(
+            original_sale_id=venta.id,
+            numero_factura=venta.numero_factura or f"#{venta.id:05d}",
+            fecha_venta=venta.fecha_venta,
+            branch_id=venta.branch_id,
+            sucursal_nombre=venta.branch.nombre if venta.branch else (venta.sucursal or 'Principal'),
+            vendedor_nombre=venta.vendedor.nombre if venta.vendedor else 'N/A',
+            asesor_nombre=venta.asesor.nombre if venta.asesor else '',
+            eliminado_por_id=current_user.id,
+            eliminado_por_nombre=current_user.nombre,
+            motivo_anulacion=motivo_anulacion,
+            monto_total=venta.monto_total or 0,
+            cliente_nombre=cliente_obj.nombre if cliente_obj else 'Consumidor Final',
+            cliente_documento=cliente_obj.documento if cliente_obj else '222222222222',
+            cliente_telefono=cliente_obj.telefono if cliente_obj else '',
+            metodos_pago_resumen=metodos_resumen[:255],
+            observaciones_venta=venta.observaciones or '',
+            snapshot_json=json.dumps(snap_payload, ensure_ascii=False),
+        )
+        db.session.add(deleted_log)
+
+        resumen_items_audit = ', '.join(
+            f"{it['cantidad']}x {it['nombre']}" + (f" ({it['imei1']})" if it['imei1'] else '')
+            for it in items_snap[:4]
+        )
         AuditLog.registrar(
             action='CANCELACION_VENTA',
             user_id=current_user.id,
             motivo=f'Anulación total de Factura #{sale_id} por ${monto_anulado:,.2f}. Motivo: {motivo_anulacion}{detalle_prov}',
             target_id=sale_id,
-            target_type='SALE'
+            target_type='SALE',
+            detalles=f"Cliente: {deleted_log.cliente_nombre} ({deleted_log.cliente_documento}) | Sede: {deleted_log.sucursal_nombre} | Equipos: {resumen_items_audit}",
         )
 
         db.session.delete(venta)
@@ -1534,6 +1626,96 @@ def eliminar_venta(sale_id):
         flash('Ocurrió un error al anular la venta.', 'danger')
         
     return redirect(url_for('sales_bp.historial'))
+
+
+@sales_bp.route('/eliminadas', methods=['GET'])
+@login_required
+@admin_required
+def ventas_eliminadas():
+    """Historial completo de ventas anuladas/eliminadas con respaldo de ítems, IMEIs, cliente y motivo."""
+    from models import AuditLog, DeletedSaleLog
+
+    q = (request.args.get('q') or '').strip()
+    branch_id_raw = (request.args.get('branch_id') or '').strip()
+    fecha_inicio = (request.args.get('fecha_inicio') or '').strip()
+    fecha_fin = (request.args.get('fecha_fin') or '').strip()
+    page = request.args.get('page', 1, type=int)
+
+    query = DeletedSaleLog.query.options(
+        joinedload(DeletedSaleLog.branch),
+        joinedload(DeletedSaleLog.eliminado_por),
+    )
+
+    if branch_id_raw.isdigit():
+        query = query.filter(DeletedSaleLog.branch_id == int(branch_id_raw))
+
+    if fecha_inicio:
+        try:
+            f_ini = datetime.strptime(fecha_inicio, '%Y-%m-%d')
+            query = query.filter(DeletedSaleLog.fecha_eliminacion >= f_ini)
+        except ValueError:
+            pass
+
+    if fecha_fin:
+        try:
+            f_fin = datetime.strptime(fecha_fin, '%Y-%m-%d') + timedelta(days=1)
+            query = query.filter(DeletedSaleLog.fecha_eliminacion < f_fin)
+        except ValueError:
+            pass
+
+    if q:
+        term = f"%{q}%"
+        filters = [
+            DeletedSaleLog.numero_factura.ilike(term),
+            DeletedSaleLog.cliente_nombre.ilike(term),
+            DeletedSaleLog.cliente_documento.ilike(term),
+            DeletedSaleLog.sucursal_nombre.ilike(term),
+            DeletedSaleLog.vendedor_nombre.ilike(term),
+            DeletedSaleLog.eliminado_por_nombre.ilike(term),
+            DeletedSaleLog.motivo_anulacion.ilike(term),
+            DeletedSaleLog.snapshot_json.ilike(term),
+        ]
+        digits = q.lstrip('#')
+        if digits.isdigit():
+            filters.append(DeletedSaleLog.original_sale_id == int(digits))
+        query = query.filter(or_(*filters))
+
+    total_monto_eliminado = float(
+        query.with_entities(db.func.coalesce(db.func.sum(DeletedSaleLog.monto_total), 0)).scalar() or 0
+    )
+    paginacion = query.order_by(DeletedSaleLog.fecha_eliminacion.desc(), DeletedSaleLog.id.desc()).paginate(
+        page=page, per_page=20, error_out=False
+    )
+
+    # Respaldos antiguos registrados solo en AuditLog antes de existir DeletedSaleLog
+    ids_con_respaldo = {
+        r[0] for r in db.session.query(DeletedSaleLog.original_sale_id).all()
+    }
+    audit_q = AuditLog.query.filter(AuditLog.action == 'CANCELACION_VENTA')
+    if ids_con_respaldo:
+        audit_q = audit_q.filter(~AuditLog.target_id.in_(ids_con_respaldo))
+    if q:
+        audit_term = f"%{q}%"
+        audit_filters = [AuditLog.motivo.ilike(audit_term), AuditLog.detalles.ilike(audit_term)]
+        if q.lstrip('#').isdigit():
+            audit_filters.append(AuditLog.target_id == int(q.lstrip('#')))
+        audit_q = audit_q.filter(or_(*audit_filters))
+    anulaciones_previas = audit_q.order_by(AuditLog.timestamp.desc()).limit(25).all()
+
+    sucursales = Branch.query.filter_by(activa=True).order_by(Branch.nombre.asc()).all()
+
+    return render_template(
+        'sales/eliminadas.html',
+        registros=paginacion.items,
+        paginacion=paginacion,
+        total_monto_eliminado=total_monto_eliminado,
+        anulaciones_previas=anulaciones_previas,
+        sucursales=sucursales,
+        q=q,
+        branch_filtro=int(branch_id_raw) if branch_id_raw.isdigit() else None,
+        fecha_inicio=fecha_inicio,
+        fecha_fin=fecha_fin,
+    )
 
 # Endpoint Catálogo Masivo de Celulares Multi-Sede
 @sales_bp.route('/catalogo', methods=['GET'])
